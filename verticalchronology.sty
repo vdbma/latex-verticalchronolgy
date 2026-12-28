@@ -1,0 +1,420 @@
+\NeedsTeXFormat{LaTeX2e}
+\ProvidesPackage{verticalchronology}[2026/12/28 v1.4 Vertical historical timelines]
+\RequirePackage{tikz}
+\usetikzlibrary{patterns,backgrounds}
+\newif\ifVC@calendar
+\newif\ifVC@periodlines
+\newif\ifVC@calmarkers
+\newif\ifVC@scalemarkers
+
+% Environment options are dimensions in centimetres (without units).
+\pgfkeys{
+  /verticalchronology/.is family,
+  /verticalchronology,
+  height/.store in=\VC@height,
+  event width/.store in=\VC@eventwidth,
+  period width/.store in=\VC@periodwidth,
+  period columns/.store in=\VC@periodcolumns,
+  period gap/.store in=\VC@periodgap,
+  date format/.store in=\VC@dateformat,
+  reference year/.store in=\VC@reference,
+  axis color/.store in=\VC@axiscolor,
+  event color/.store in=\VC@eventcolor,
+  left calendar/.is if=VC@calendar,
+  left calendar/.default=true,
+  calendar distance/.store in=\VC@caldistance,
+  calendar color/.store in=\VC@calcolor,
+  calendar label/.store in=\VC@callabel,
+  calendar event markers/.is if=VC@calmarkers,
+  calendar event markers/.default=true,
+  calendar event label/.store in=\VC@caleventlabel,
+  scale markers/.is if=VC@scalemarkers,
+  scale markers/.default=true,
+  period lines/.is if=VC@periodlines,
+  period lines/.default=true,
+  period line style/.code={\tikzset{VC period boundary/.style={#1}}},
+  defaults/.style={
+    height=22,
+    event width=10,
+    period width=1.6,
+    period columns=1,
+    period gap=0.15,
+    date format=\VC@identity,
+    reference year={},
+    axis color=black!45,
+    event color=blue!45!black,
+    left calendar=false,
+    calendar distance=2.6,
+    calendar color=black!65,
+    calendar label={},
+    calendar event markers=false,
+    calendar event label={},
+    scale markers=true,
+    period lines=false,
+    period line style={black!40,densely dashed,line width=0.45pt}
+  }
+}
+
+% The default date formatter preserves the original numeric labels.
+\newcommand{\VC@identity}[1]{#1}
+% Optional astronomical year numbering and conventional BCE/CE display.
+% 1 BCE = 0, 2 BCE = -1; e.g. \ChronoBCE{3300} gives -3299.
+\newcommand{\ChronoBCE}[1]{\number\numexpr1-(#1)\relax}
+\newcommand{\ChronoHistoricalYear}[1]{%
+  \ifnum\numexpr#1\relax<1
+    \number\numexpr1-(#1)\relax\,BCE%
+  \else
+    \number\numexpr#1\relax\,CE%
+  \fi
+}
+% Set the geometry of the requested period column. Columns start at 1.
+\newcommand{\VC@columncoords}[1]{%
+  \ifnum#1<1\relax
+    \PackageError{verticalchronology}{Period column number must be positive}{Use a column numbered from 1 to period columns.}%
+  \fi
+  \ifnum#1>\VC@periodcolumns\relax
+    \PackageError{verticalchronology}{Period column #1 exceeds the configured number}{Increase period columns or choose a smaller column number.}%
+  \fi
+  \pgfmathsetmacro{\VC@bandleft}{\VC@eventwidth+0.9+((#1)-1)*(\VC@periodwidth+\VC@periodgap)}%
+  \pgfmathsetmacro{\VC@bandright}{\VC@bandleft+\VC@periodwidth}%
+  \pgfmathsetmacro{\VC@bandcenter}{(\VC@bandleft+\VC@bandright)/2}%
+}
+% Public scale declarations, made before the environment starts.
+% Unspecified sections have factor 1. Factors are relative, not cm/year.
+% The configured height remains the total chart height.
+% Scales are local to the current TeX group; use \clearscales to reset them.
+\ExplSyntaxOn
+\seq_new:N \l__vc_scales_seq
+\seq_new:N \l__vc_boundaries_seq
+\fp_new:N \l__vc_new_beg_fp
+\fp_new:N \l__vc_new_end_fp
+\fp_new:N \l__vc_new_factor_fp
+\bool_new:N \l__vc_scale_valid_bool
+\fp_new:N \l__vc_map_from_fp
+\fp_new:N \l__vc_distance_fp
+\fp_new:N \l__vc_total_fp
+
+\cs_new_protected:Npn \__vc_check_overlap:nnn #1#2#3
+  {
+    \fp_compare:nT
+      { max(#1, \l__vc_new_beg_fp) < min(#2, \l__vc_new_end_fp) }
+      { \bool_set_false:N \l__vc_scale_valid_bool }
+  }
+\NewDocumentCommand \newscale { m m m }
+  {
+    \fp_set:Nn \l__vc_new_beg_fp {#1}
+    \fp_set:Nn \l__vc_new_end_fp {#2}
+    \fp_set:Nn \l__vc_new_factor_fp {#3}
+    \bool_set_true:N \l__vc_scale_valid_bool
+    \fp_compare:nF
+      { \l__vc_new_beg_fp < \l__vc_new_end_fp && \l__vc_new_factor_fp > 0 }
+      { \bool_set_false:N \l__vc_scale_valid_bool }
+    \seq_map_inline:Nn \l__vc_scales_seq { \__vc_check_overlap:nnn ##1 }
+    \bool_if:NTF \l__vc_scale_valid_bool
+      {
+        \fp_compare:nNnF {\l__vc_new_factor_fp} = {1}
+          {
+            \seq_put_right:Nx \l__vc_scales_seq
+              {
+                {\fp_to_decimal:N \l__vc_new_beg_fp}
+                {\fp_to_decimal:N \l__vc_new_end_fp}
+                {\fp_to_decimal:N \l__vc_new_factor_fp}
+              }
+          }
+      }
+      {
+        \PackageError{verticalchronology}{Invalid~or~overlapping~scale~interval}
+          {Use~begin<end,~a~positive~factor,~and~nonoverlapping~intervals.}
+      }
+  }
+\NewDocumentCommand \clearscales {} { \seq_clear:N \l__vc_scales_seq }
+
+% Weighted distance to the latest year, clipping each interval.
+\cs_new_protected:Npn \__vc_add_distance:nnn #1#2#3
+  {
+    \fp_add:Nn \l__vc_distance_fp
+      { (#3-1) * max(0, min(#2,\VC@last) - max(#1,\l__vc_map_from_fp)) }
+  }
+\cs_new_protected:Npn \__vc_distance:n #1
+  {
+    \fp_set:Nn \l__vc_map_from_fp {#1}
+    \fp_set:Nn \l__vc_distance_fp {\VC@last - \l__vc_map_from_fp}
+    \seq_map_inline:Nn \l__vc_scales_seq {\__vc_add_distance:nnn ##1}
+  }
+\cs_new_protected:Npn \VC@prepareScales
+  {
+    \__vc_distance:n {\VC@first}
+    \fp_set_eq:NN \l__vc_total_fp \l__vc_distance_fp
+  }
+\cs_new_protected:Npn \VC@yfor #1
+  {
+    \__vc_distance:n {#1}
+    \edef\VC@y{\fp_eval:n{-\VC@height * \l__vc_distance_fp / \l__vc_total_fp}}
+  }
+
+% Mark distinct internal scale boundaries on both displayed axes.
+\cs_new_protected:Npn \__vc_collect_bounds:nnn #1#2#3
+  {
+    \seq_put_right:Nn \l__vc_boundaries_seq {#1}
+    \seq_put_right:Nn \l__vc_boundaries_seq {#2}
+  }
+\cs_new_protected:Npn \VC@drawScaleMarkers
+  {
+    \seq_clear:N \l__vc_boundaries_seq
+    \seq_map_inline:Nn \l__vc_scales_seq {\__vc_collect_bounds:nnn ##1}
+    \seq_remove_duplicates:N \l__vc_boundaries_seq
+    \seq_map_inline:Nn \l__vc_boundaries_seq
+      {
+        \fp_compare:nT {\VC@first < ##1 && ##1 < \VC@last}
+          { \VC@scaleMark{##1} }
+      }
+  }
+
+% Arithmetic/civil Hijri year on 31 December of the nominal Gregorian year.
+% Epoch: 622-07-19 proleptic Gregorian, ordinal 227015 (1 Muharram 1 AH).
+% The tabular cycle is extended backward, with signed years and no year zero.
+% Input uses astronomical Gregorian numbering (0 = 1 BCE).
+\cs_new:Npn \__vc_hijri_index:n #1
+  {
+    \fp_eval:n
+      {
+        floor((30*(365*floor(#1)+floor(floor(#1)/4)
+          -floor(floor(#1)/100)+floor(floor(#1)/400)-227015)+10646)/10631)
+      }
+  }
+\NewDocumentCommand \ChronoHijriYear {m}
+  {
+    \group_begin:
+    \int_set:Nn \l_tmpa_int {\__vc_hijri_index:n {#1}}
+    \int_compare:nNnF {\l_tmpa_int} > {0} {\int_decr:N \l_tmpa_int}
+    \int_use:N \l_tmpa_int \,AH
+    \group_end:
+  }
+\ExplSyntaxOff
+\newcommand{\VC@scaleMarkAt}[1]{%
+  \draw[white,line width=2.2pt] (#1,{\VC@y-0.09}) -- (#1,{\VC@y+0.09});
+  \draw[black!60,line width=0.5pt]
+    ({#1-0.12},{\VC@y-0.105}) -- ({#1+0.12},{\VC@y-0.025})
+    ({#1-0.12},{\VC@y+0.025}) -- ({#1+0.12},{\VC@y+0.105});
+}
+\newcommand{\VC@scaleMark}[1]{%
+  \VC@yfor{#1}%
+  \VC@scaleMarkAt{0}%
+  \ifVC@calendar\VC@scaleMarkAt{\VC@calx}\fi
+}
+
+% \begin{verticalchronology}[options]{earliest year}{latest year}
+\newenvironment{verticalchronology}[3][]{%
+  \pgfkeys{/verticalchronology,defaults,#1}%
+  \def\VC@first{#2}\def\VC@last{#3}%
+  \ifdim\VC@last pt>\VC@first pt\relax\else
+    \PackageError{verticalchronology}{The latest year must exceed the earliest year}{Reverse the year arguments.}%
+  \fi
+  \VC@prepareScales
+  \VC@columncoords{1}%
+  \pgfmathsetmacro{\VC@calx}{-\VC@caldistance}%
+  \begin{tikzpicture}[x=1cm,y=1cm,font=\small]
+  \draw[\VC@axiscolor,line width=0.6pt] (0,0) -- (0,-\VC@height);
+  \ifVC@calendar
+    \draw[\VC@calcolor,line width=0.45pt] (\VC@calx,0) -- (\VC@calx,-\VC@height);
+    \ifx\VC@callabel\@empty\else
+      \node[anchor=south,align=center,inner sep=2pt,text=\VC@calcolor,
+        font=\scriptsize\bfseries] at (\VC@calx,0.12) {\VC@callabel};
+    \fi
+  \fi
+  \ifVC@scalemarkers\VC@drawScaleMarkers\fi
+}{%
+  \end{tikzpicture}%
+}
+
+% An unlabelled minor tick at its exact chronological position.
+\newcommand{\ChronoTick}[1]{%
+  \VC@yfor{#1}%
+  \draw[\VC@axiscolor,line width=0.35pt] (-0.08,\VC@y) -- (0.08,\VC@y);
+}
+
+% A labelled tick. A manual label offset in cm avoids congestion.
+% Positive = up; negative = down. Tick itself stays at the exact date.
+\newcommand{\ChronoEvent}[3][0]{%
+  \VC@yfor{#2}%
+  \pgfmathsetmacro{\VC@labely}{\VC@y+(#1)}%
+  \draw[\VC@eventcolor,semithick] (-0.11,\VC@y) -- (0.16,\VC@y)
+    -- (0.34,\VC@labely);
+  \node[anchor=west,inner sep=2pt,text width=\VC@eventwidth cm,
+    align=left,text=\VC@eventcolor] at (0.38,\VC@labely) {#3};
+  \ifx\VC@reference\@empty
+    \node[anchor=east,inner sep=2pt,font=\small\bfseries] at (-0.18,\VC@labely) {\VC@dateformat{#2}};
+  \else
+    \pgfmathtruncatemacro{\VC@secondary}{\VC@reference-(#2)}%
+    \node[anchor=east,inner sep=2pt,align=right,font=\small\bfseries]
+      at (-0.18,\VC@labely) {\VC@dateformat{#2}\ {\normalfont\scriptsize\color{black!55}(\VC@secondary)}};
+  \fi
+  % Optional mirrored marker at the same actual year, not label offset.
+  \ifVC@calendar
+    \ifVC@calmarkers
+      \ifx\VC@caleventlabel\@empty
+        \ChronoCalendarTick{#2}%
+      \else
+        \ChronoCalendarDate[#1]{#2}{\VC@caleventlabel{#2}}%
+      \fi
+    \fi
+  \fi
+}
+
+% An annotation on the left, without changing the event scale.
+\newcommand{\ChronoLeft}[3][0]{%
+  \VC@yfor{#2}%
+  \pgfmathsetmacro{\VC@labely}{\VC@y+(#1)}%
+  \draw[\VC@axiscolor] (0,\VC@y) -- (-0.18,\VC@y) -- (-0.34,\VC@labely);
+  \node[anchor=east,inner sep=2pt,align=right,font=\small]
+     at (-0.38,\VC@labely) {#3};
+}
+
+% Explicit unlabelled tick on the alternate calendar (never automatic).
+\newcommand{\ChronoCalendarTick}[1]{%
+  \VC@yfor{#1}%
+  \draw[\VC@calcolor,line width=0.45pt]
+    ({\VC@calx-0.08},\VC@y) -- ({\VC@calx+0.08},\VC@y);
+}
+
+% A date from an independent calendar, mapped to the main axis year.
+% The optional label shift is in centimetres (positive = up).
+% Format the alternate date freely: numbers, text, era names, etc.
+\newcommand{\ChronoCalendarDate}[3][0]{%
+  \VC@yfor{#2}%
+  \pgfmathsetmacro{\VC@labely}{\VC@y+(#1)}%
+  \draw[\VC@calcolor,line width=0.45pt]
+    (\VC@calx,\VC@y) -- ({\VC@calx-0.1},\VC@y)
+    -- ({\VC@calx-0.26},\VC@labely);
+  \node[anchor=east,inner sep=2pt,align=right,font=\small,text=\VC@calcolor]
+    at ({\VC@calx-0.28},\VC@labely) {#3};
+}
+
+% Draw a line from the central timeline to a specific period column.
+% Earlier period bands can cover this line; it never cuts across their text.
+\newcommand{\ChronoPeriodLineIn}[2]{%
+  \begingroup
+  \VC@columncoords{#1}%
+  \VC@yfor{#2}%
+  \begin{scope}[on background layer]
+    \draw[VC period boundary] (0,\VC@y) -- (\VC@bandleft,\VC@y);
+  \end{scope}
+  \endgroup
+}
+% Backwards-compatible command: a boundary for column 1.
+\newcommand{\ChronoPeriodLine}[1]{\ChronoPeriodLineIn{1}{#1}}
+
+% Automatically draw only internal period boundaries (not viewport ends).
+\newcommand{\VC@internalboundary}[2]{%
+  \pgfmathtruncatemacro{\VC@inside}{((#2)>(\VC@first)) && ((#2)<(\VC@last))}%
+  \ifnum\VC@inside=1\relax
+    \ChronoPeriodLineIn{#1}{#2}%
+  \fi
+}
+
+% Optional heading centered over the selected period column.
+\newcommand{\ChronoPeriodHeading}[3][]{%
+  \begingroup
+  \VC@columncoords{#2}%
+  \node[anchor=south,align=center,text width=\VC@periodwidth cm,
+    inner sep=1pt,font=\scriptsize\bfseries,#1] at (\VC@bandcenter,0.12) {#3};
+  \endgroup
+}
+
+% Hatched period in column #2, starting/ending at years #3 and #4.
+% Bounds may be given in either order; bands are clipped to the visible span.
+% An empty label draws a band without text.
+\newcommand{\ChronoPeriodIn}[6][]{%
+  \begingroup
+  \VC@columncoords{#2}%
+  \pgfmathsetmacro{\VC@periodfrom}{max(min((#3),(#4)),\VC@first)}%
+  \pgfmathsetmacro{\VC@periodto}{min(max((#3),(#4)),\VC@last)}%
+  \ifdim\VC@periodto pt>\VC@periodfrom pt\relax
+    \ifVC@periodlines
+      \VC@internalboundary{#2}{#3}%
+      \VC@internalboundary{#2}{#4}%
+    \fi
+    \VC@yfor{\VC@periodfrom}\let\VC@ya\VC@y
+    \VC@yfor{\VC@periodto}\let\VC@yb\VC@y
+    \pgfmathsetmacro{\VC@ymid}{(\VC@ya+\VC@yb)/2}%
+    \fill[#5!9] (\VC@bandleft,\VC@ya) rectangle (\VC@bandright,\VC@yb);
+    \draw[pattern=north east lines,pattern color=#5!35,draw=none]
+      (\VC@bandleft,\VC@ya) rectangle (\VC@bandright,\VC@yb);
+    \draw[#5!75,line width=0.5pt]
+      (\VC@bandleft,\VC@ya) rectangle (\VC@bandright,\VC@yb);
+    \if\relax\detokenize{#6}\relax\else
+      \node[rotate=90,align=center,inner sep=3pt,fill=#5!9,
+        text=#5!65!black,font=\small\bfseries,#1]
+        at (\VC@bandcenter,\VC@ymid) {#6};
+    \fi
+  \fi
+  \endgroup
+}
+% Original syntax draws in the first column and remains compatible.
+\newcommand{\ChronoPeriod}[5][]{%
+  \ChronoPeriodIn[#1]{1}{#2}{#3}{#4}{#5}%
+}
+
+% Recurring events: [optional end date]{start date}{positive interval}{text}.
+% Each occurrence uses the normal event renderer. The range is inclusive
+% and clipped to the current timeline. Use an index rather than repeated
+% addition so decimal intervals do not accumulate rounding errors.
+\ExplSyntaxOn
+\fp_new:N \l__vc_repeat_start_fp
+\fp_new:N \l__vc_repeat_step_fp
+\fp_new:N \l__vc_repeat_end_fp
+\fp_new:N \l__vc_repeat_first_index_fp
+\fp_new:N \l__vc_repeat_last_index_fp
+\fp_new:N \l__vc_repeat_count_fp
+\fp_new:N \l__vc_repeat_date_fp
+\tl_new:N \l__vc_repeat_date_tl
+
+\NewDocumentCommand \ChronoPeriodicEvent { O{} m m m }
+  {
+    \group_begin:
+    \fp_set:Nn \l__vc_repeat_start_fp { #2 }
+    \fp_set:Nn \l__vc_repeat_step_fp { #3 }
+    \fp_compare:nNnTF { \l__vc_repeat_step_fp } > { 0 }
+      {
+        \tl_if_blank:nTF { #1 }
+          { \fp_set:Nn \l__vc_repeat_end_fp { \VC@last } }
+          { \fp_set:Nn \l__vc_repeat_end_fp { min( #1, \VC@last ) } }
+        \fp_set:Nn \l__vc_repeat_first_index_fp
+          { max( 0, ceil( ( \VC@first - \l__vc_repeat_start_fp )
+                         / \l__vc_repeat_step_fp ) ) }
+        \fp_set:Nn \l__vc_repeat_last_index_fp
+          { floor( ( \l__vc_repeat_end_fp - \l__vc_repeat_start_fp )
+                   / \l__vc_repeat_step_fp ) }
+        \fp_set:Nn \l__vc_repeat_count_fp
+          { \l__vc_repeat_last_index_fp - \l__vc_repeat_first_index_fp + 1 }
+        \fp_compare:nNnT { \l__vc_repeat_count_fp } > { 0 }
+          {
+            \fp_compare:nNnTF { \l__vc_repeat_count_fp } > { 10000 }
+              {
+                \PackageError{verticalchronology}
+                  {Too~many~visible~recurring~events~(over~10000)}
+                  {Use~a~larger~period~or~a~shorter~timeline.}
+              }
+              {
+                \int_step_inline:nn { \fp_to_int:N \l__vc_repeat_count_fp }
+                  {
+                    \fp_set:Nn \l__vc_repeat_date_fp
+                      { \l__vc_repeat_start_fp
+                        + ( \l__vc_repeat_first_index_fp + ##1 - 1 )
+                          * \l__vc_repeat_step_fp }
+                    \tl_set:Nx \l__vc_repeat_date_tl
+                      { \fp_to_decimal:N \l__vc_repeat_date_fp }
+                    \exp_args:NV \ChronoEvent \l__vc_repeat_date_tl { #4 }
+                  }
+              }
+          }
+      }
+      {
+        \PackageError{verticalchronology}
+          {The~recurring~event~period~must~be~positive}
+          {Specify~an~interval~greater~than~zero.}
+      }
+    \group_end:
+  }
+\ExplSyntaxOff
+\endinput

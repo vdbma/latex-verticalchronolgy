@@ -1,0 +1,122 @@
+\documentclass[12pt]{article}
+\usepackage[a3paper,margin=1.25cm]{geometry}
+\usepackage[T1]{fontenc}
+\usepackage{lmodern}
+\usepackage{verticalchronology}
+\usepackage[hidelinks]{hyperref}
+\pagestyle{empty}
+\setlength{\parindent}{0pt}
+
+\newcommand{\BCE}[1]{\ChronoBCE{#1}}
+\newcommand{\source}[2]{\href{#1}{\textbf{#2}}}
+
+% A single scale change. All other years have scale factor 1.
+% The interval from 1600 BCE to 2025 is expanded by a factor of five.
+\newscale{\BCE{1600}}{2025}{5}
+
+\begin{document}
+\begin{center}
+{\LARGE\bfseries World history: agriculture, writing, religions and recurring events}\par
+\vspace{2pt}
+{\small\color{black!65}11,000 BCE to 2025 CE \quad\textbullet\quad One continuous timeline with one marked scale change}\par
+\vspace{4mm}
+\begin{verticalchronology}[
+  height=32, event width=10.6, period columns=4,
+  period width=1.65, period gap=0.15,
+  date format=\ChronoHistoricalYear,
+  calendar distance=3.1, calendar color=teal!65!black,
+  left calendar=true,
+  calendar label={Hijri\\(signed AH)},
+  calendar event markers=true,
+  calendar event label=\ChronoHijriYear,
+  period lines=false,
+  period line style={black!30,densely dashed,line width=0.40pt}
+]{\BCE{11000}}{2025}
+
+  % No default ticks on either axis: only actual events are marked.
+  % The secondary axis automatically mirrors those events, including
+  % recurrences, with signed proleptic Hijri year labels.
+
+  % Regional period columns only (food and writing are events, not bands).
+  \ChronoPeriodHeading{1}{Egypt}
+  \ChronoPeriodHeading{2}{South Asia}
+  \ChronoPeriodHeading{3}{China}
+  \ChronoPeriodHeading{4}{West Asia}
+
+  \ChronoPeriodIn[rotate=-90,font=\scriptsize\bfseries]{1}{\BCE{7000}}{\BCE{4500}}{orange}{Neolithic}
+  \ChronoPeriodIn[rotate=-90,font=\scriptsize\bfseries,inner sep=1pt]{1}{\BCE{4500}}{\BCE{3100}}{orange!75!red}{Pre-dyn.}
+  \ChronoPeriodIn{1}{\BCE{3100}}{\BCE{30}}{violet}{Pharaonic Egypt}
+
+  \ChronoPeriodIn{2}{\BCE{1500}}{\BCE{500}}{teal}{Vedic period}
+  \ChronoPeriodIn{2}{\BCE{500}}{500}{teal!60!blue}{Classical age}
+  \ChronoPeriodIn[rotate=-90,font=\scriptsize\bfseries,inner sep=2pt]{2}{1206}{1526}{teal!60!black}{Delhi}
+
+  \ChronoPeriodIn{3}{\BCE{1600}}{\BCE{1046}}{orange}{Shang}
+  \ChronoPeriodIn{3}{\BCE{1046}}{\BCE{256}}{orange!75!red}{Zhou}
+  \ChronoPeriodIn[rotate=-90]{3}{\BCE{206}}{220}{orange!65!brown}{Han}
+  \ChronoPeriodIn[rotate=-90,font=\scriptsize\bfseries,inner sep=1pt]{3}{220}{589}{brown}{Six Dyn.}
+  \ChronoPeriodIn[rotate=-90]{3}{618}{907}{orange!80!red}{Tang}
+  \ChronoPeriodIn[rotate=-90]{3}{960}{1279}{orange}{Song}
+  \ChronoPeriodIn[rotate=-90,font=\tiny\bfseries,inner sep=0pt]{3}{1279}{1368}{brown}{Yuan}
+  \ChronoPeriodIn{3}{1368}{1644}{red!70!brown}{Ming}
+
+  \ChronoPeriodIn[rotate=-90,font=\scriptsize\bfseries,inner sep=1pt]{4}{224}{636}{violet}{Sasanian}
+  \ChronoPeriodIn[rotate=-90,font=\tiny\bfseries,inner sep=0pt]{4}{661}{750}{violet!60!blue}{Um.}
+  \ChronoPeriodIn{4}{750}{1258}{purple}{Abbasid}
+  \ChronoPeriodIn{4}{1299}{1923}{violet!70!black}{Ottoman}
+
+  \ChronoPeriodLineIn{1}{\BCE{4500}}
+  \ChronoPeriodLineIn{3}{\BCE{1046}}
+  \ChronoPeriodLineIn{4}{224}
+  \ChronoPeriodLineIn{4}{750}
+  \ChronoPeriodLineIn{2}{1206}
+
+  % Early agriculture and development of writing.
+  \ChronoEvent{\BCE{10000}}{Early agriculture develops in Southwest Asia}
+  \ChronoEvent{\BCE{9000}}{Jericho grows into a settled community}
+  \ChronoEvent[-0.09]{\BCE{7500}}{Wheat cultivation in the Middle East}
+  \ChronoEvent[0.09]{\BCE{7000}}{Rice cultivation in China; maize cultivation in the Americas}
+  \ChronoEvent[-0.26]{\BCE{3300}}{Proto-cuneiform in Mesopotamia}
+  \ChronoEvent[0.26]{\BCE{3200}}{Early Egyptian hieroglyphs}
+
+  % Religious and cultural milestones.
+  \ChronoEvent[0.10]{\BCE{1500}}{Early Vedic traditions (roots of Hinduism)}
+  \ChronoEvent{\BCE{1200}}{Chinese writing attested on Shang oracle bones}
+  \ChronoEvent[-0.30]{\BCE{600}}{Early Zapotec writing in Mesoamerica}
+  \ChronoEvent[-0.08]{\BCE{516}}{Second Temple completed in Jerusalem (Judaism)}
+  \ChronoEvent[0.39]{\BCE{500}}{Early Buddhism and Jainism (Buddha and Mahavira)}
+  \ChronoEvent{\BCE{221}}{Qin unification of China}
+  \ChronoEvent{30}{Early Christianity: teachings of Jesus and first communities}
+  \ChronoEvent[-0.24]{610}{Islam: first revelations in Islamic tradition}
+  \ChronoEvent[0.24]{622}{Hijra: beginning of the Islamic calendar era}
+  \ChronoEvent{1066}{Halley's Comet observed, as depicted in the Bayeux Tapestry}
+  \ChronoEvent[-0.35]{1455}{Gutenberg Bible printed in Europe (movable metal type)}
+  \ChronoEvent[0.15]{1500}{Sikhism emerges in the Punjab, associated with Guru Nanak}
+
+  % Halley's 76-year cycle is a mathematical approximation, not an
+  % ephemeris: actual orbital periods vary, including the 1835 return.
+  \ChronoPeriodicEvent[1986]{1758}{76}{Halley's Comet (approximate 76-year model)}
+
+\end{verticalchronology}
+\end{center}
+{\footnotesize\color{black!75}
+\textbf{Reading the chart.} Equal vertical distances represent equal durations within each of the two sections. The section from 1600 BCE to 2025 CE has five times the vertical scale of the earlier section. Early historical dates are approximate; movable metal type was used in East Asia before Gutenberg. Regional periods are selected; gaps do not imply absence of civilization. Pre-dyn. = Predynastic Egypt; Six Dyn. = Six Dynasties; Delhi = Delhi Sultanate; Um. = Umayyad caliphate.\par
+\textbf{Calendar.} The left axis mirrors events only, showing the arithmetic/tabular Hijri year on 31 December of each nominal Gregorian year, not an exact event date. Negative years extend the calendar mathematically before its 622 CE epoch (no year zero); it was not historically used then. Observed lunar dates may differ. The main axis uses astronomical coordinates displayed as BCE/CE.\par
+\textbf{Recurrences.} The comet model uses a fixed 76-year interval (actual returns vary; for example, the 1835 return is represented by 1834).\par
+\textbf{Sources:} \source{https://humanorigins.si.edu/human-characteristics/humans-change-world}{Smithsonian: farming};
+\source{https://www.metmuseum.org/art/collection/search/327385}{The Met: cuneiform};
+\source{https://www.cambridge.org/core/books/religion-writing-and-the-shaping-of-the-classic-maya-world/communicating-with-gods-and-ancestors/7B0CAE2E23BF50369A93FEDD9F0563F9}{Cambridge: hieroglyphs};
+\source{https://www.britishmuseum.org/sites/default/files/2020-11/British_Museum_Magazine_Autumn2020_reducedsize.pdf}{British Museum: Chinese writing};
+\source{https://www.metmuseum.org/essays/monte-albn}{The Met: Zapotec writing};
+\source{https://www.metmuseum.org/de/toah/ht/02/afe}{Egypt};
+\source{https://sai.columbia.edu/content/very-short-history-south-asia-six-key-themes-and-timeline}{South Asia};
+\source{https://www.metmuseum.org/ru/toah/hd/chem/hd_chem.htm}{China};
+\source{https://www.metmuseum.org/learn/educators/curriculum-resources/art-of-the-islamic-world/introduction/chronology}{West Asia};
+\source{https://s3.amazonaws.com/tjmassets/programs_educator_resources_pdf/JM_Archaeology_CurriculumGuide.pdf}{Jewish Museum};
+\source{https://www.metmuseum.org/essays/the-birth-of-islam}{Islam};
+\source{https://www.si.edu/exhibitions/sikhs-legacy-punjab-event-event-exhib-2779}{Sikhism};
+\source{https://loc.gov/exhibits/bibles/the-gutenberg-bible.html}{Gutenberg Bible};
+\source{https://aa.usno.navy.mil/downloads/c15_usb_online.pdf}{USNO: tabular Hijri calendar};
+\source{https://science.nasa.gov/solar-system/comets/1p-halley/}{NASA: Halley}.
+}
+\end{document}
