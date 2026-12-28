@@ -1,11 +1,10 @@
 \NeedsTeXFormat{LaTeX2e}
-\ProvidesPackage{verticalchronology}[2026/12/28 v1.4 Vertical historical timelines]
+\ProvidesPackage{verticalchronology}[2026/12/28 v1.6 Vertical historical timelines]
 \RequirePackage{tikz}
 \usetikzlibrary{patterns,backgrounds}
 \newif\ifVC@calendar
 \newif\ifVC@periodlines
 \newif\ifVC@calmarkers
-\newif\ifVC@scalemarkers
 
 % Environment options are dimensions in centimetres (without units).
 \pgfkeys{
@@ -28,8 +27,6 @@
   calendar event markers/.is if=VC@calmarkers,
   calendar event markers/.default=true,
   calendar event label/.store in=\VC@caleventlabel,
-  scale markers/.is if=VC@scalemarkers,
-  scale markers/.default=true,
   period lines/.is if=VC@periodlines,
   period lines/.default=true,
   period line style/.code={\tikzset{VC period boundary/.style={#1}}},
@@ -49,7 +46,6 @@
     calendar label={},
     calendar event markers=false,
     calendar event label={},
-    scale markers=true,
     period lines=false,
     period line style={black!40,densely dashed,line width=0.45pt}
   }
@@ -81,7 +77,8 @@
 }
 % Public scale declarations, made before the environment starts.
 % Unspecified sections have factor 1. Factors are relative, not cm/year.
-% The configured height remains the total chart height.
+% The configured height is the unscaled chart height (factor 1).
+% Zoomed intervals add to, or subtract from, the physical chart height.
 % Scales are local to the current TeX group; use \clearscales to reset them.
 \ExplSyntaxOn
 \seq_new:N \l__vc_scales_seq
@@ -92,7 +89,10 @@
 \bool_new:N \l__vc_scale_valid_bool
 \fp_new:N \l__vc_map_from_fp
 \fp_new:N \l__vc_distance_fp
-\fp_new:N \l__vc_total_fp
+\fp_new:N \l__vc_span_fp
+\fp_new:N \l__vc_boundary_fp
+\fp_new:N \l__vc_factor_left_fp
+\fp_new:N \l__vc_factor_right_fp
 
 \cs_new_protected:Npn \__vc_check_overlap:nnn #1#2#3
   {
@@ -144,12 +144,14 @@
 \cs_new_protected:Npn \VC@prepareScales
   {
     \__vc_distance:n {\VC@first}
-    \fp_set_eq:NN \l__vc_total_fp \l__vc_distance_fp
+    \fp_set:Nn \l__vc_span_fp {\VC@last - \VC@first}
+    \edef\VC@actualheight
+      {\fp_eval:n{\VC@height * \l__vc_distance_fp / \l__vc_span_fp}}
   }
 \cs_new_protected:Npn \VC@yfor #1
   {
     \__vc_distance:n {#1}
-    \edef\VC@y{\fp_eval:n{-\VC@height * \l__vc_distance_fp / \l__vc_total_fp}}
+    \edef\VC@y{\fp_eval:n{-\VC@height * \l__vc_distance_fp / \l__vc_span_fp}}
   }
 
 % Mark distinct internal scale boundaries on both displayed axes.
@@ -157,6 +159,24 @@
   {
     \seq_put_right:Nn \l__vc_boundaries_seq {#1}
     \seq_put_right:Nn \l__vc_boundaries_seq {#2}
+  }
+% Determine the scale immediately before and after a boundary.
+% Adjacent intervals with the same factor do not constitute a change.
+\cs_new_protected:Npn \__vc_boundary_factors:nnn #1#2#3
+  {
+    \fp_compare:nT {#1 < \l__vc_boundary_fp && \l__vc_boundary_fp <= #2}
+      {\fp_set:Nn \l__vc_factor_left_fp {#3}}
+    \fp_compare:nT {#1 <= \l__vc_boundary_fp && \l__vc_boundary_fp < #2}
+      {\fp_set:Nn \l__vc_factor_right_fp {#3}}
+  }
+\cs_new_protected:Npn \__vc_mark_if_changed:n #1
+  {
+    \fp_set:Nn \l__vc_boundary_fp {#1}
+    \fp_set:Nn \l__vc_factor_left_fp {1}
+    \fp_set:Nn \l__vc_factor_right_fp {1}
+    \seq_map_inline:Nn \l__vc_scales_seq {\__vc_boundary_factors:nnn ##1}
+    \fp_compare:nNnF {\l__vc_factor_left_fp} = {\l__vc_factor_right_fp}
+      {\VC@scaleMark{#1}}
   }
 \cs_new_protected:Npn \VC@drawScaleMarkers
   {
@@ -166,7 +186,7 @@
     \seq_map_inline:Nn \l__vc_boundaries_seq
       {
         \fp_compare:nT {\VC@first < ##1 && ##1 < \VC@last}
-          { \VC@scaleMark{##1} }
+          { \__vc_mark_if_changed:n {##1} }
       }
   }
 
@@ -192,10 +212,10 @@
   }
 \ExplSyntaxOff
 \newcommand{\VC@scaleMarkAt}[1]{%
-  \draw[white,line width=2.2pt] (#1,{\VC@y-0.09}) -- (#1,{\VC@y+0.09});
-  \draw[black!60,line width=0.5pt]
-    ({#1-0.12},{\VC@y-0.105}) -- ({#1+0.12},{\VC@y-0.025})
-    ({#1-0.12},{\VC@y+0.025}) -- ({#1+0.12},{\VC@y+0.105});
+  \draw[white,line width=2.2pt] (#1,{\VC@y-0.15}) -- (#1,{\VC@y+0.15});
+  \draw[black!75,line width=0.8pt,line cap=round]
+    ({#1-0.11},{\VC@y-0.16}) -- ({#1+0.11},{\VC@y-0.02})
+    ({#1-0.11},{\VC@y+0.02}) -- ({#1+0.11},{\VC@y+0.16});
 }
 \newcommand{\VC@scaleMark}[1]{%
   \VC@yfor{#1}%
@@ -214,16 +234,17 @@
   \VC@columncoords{1}%
   \pgfmathsetmacro{\VC@calx}{-\VC@caldistance}%
   \begin{tikzpicture}[x=1cm,y=1cm,font=\small]
-  \draw[\VC@axiscolor,line width=0.6pt] (0,0) -- (0,-\VC@height);
+  \draw[\VC@axiscolor,line width=0.6pt] (0,0) -- (0,-\VC@actualheight);
   \ifVC@calendar
-    \draw[\VC@calcolor,line width=0.45pt] (\VC@calx,0) -- (\VC@calx,-\VC@height);
+    \draw[\VC@calcolor,line width=0.45pt] (\VC@calx,0) -- (\VC@calx,-\VC@actualheight);
     \ifx\VC@callabel\@empty\else
       \node[anchor=south,align=center,inner sep=2pt,text=\VC@calcolor,
         font=\scriptsize\bfseries] at (\VC@calx,0.12) {\VC@callabel};
     \fi
   \fi
-  \ifVC@scalemarkers\VC@drawScaleMarkers\fi
 }{%
+  % Draw the mandatory // marks last, above event ticks and period lines.
+  \VC@drawScaleMarkers
   \end{tikzpicture}%
 }
 
@@ -292,7 +313,7 @@
 
 % Draw a line from the central timeline to a specific period column.
 % Earlier period bands can cover this line; it never cuts across their text.
-\newcommand{\ChronoPeriodLineIn}[2]{%
+\newcommand{\ChronoPeriodLineMC}[2]{%
   \begingroup
   \VC@columncoords{#1}%
   \VC@yfor{#2}%
@@ -301,14 +322,14 @@
   \end{scope}
   \endgroup
 }
-% Backwards-compatible command: a boundary for column 1.
-\newcommand{\ChronoPeriodLine}[1]{\ChronoPeriodLineIn{1}{#1}}
+% Single-column command: a boundary for column 1.
+\newcommand{\ChronoPeriodLine}[1]{\ChronoPeriodLineMC{1}{#1}}
 
 % Automatically draw only internal period boundaries (not viewport ends).
 \newcommand{\VC@internalboundary}[2]{%
   \pgfmathtruncatemacro{\VC@inside}{((#2)>(\VC@first)) && ((#2)<(\VC@last))}%
   \ifnum\VC@inside=1\relax
-    \ChronoPeriodLineIn{#1}{#2}%
+    \ChronoPeriodLineMC{#1}{#2}%
   \fi
 }
 
@@ -350,7 +371,7 @@
   \fi
   \endgroup
 }
-% Original syntax draws in the first column and remains compatible.
+% Single-column command: draw a period in the first column.
 \newcommand{\ChronoPeriod}[5][]{%
   \ChronoPeriodIn[#1]{1}{#2}{#3}{#4}{#5}%
 }
