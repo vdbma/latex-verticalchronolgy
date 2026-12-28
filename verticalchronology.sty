@@ -1,7 +1,7 @@
 \NeedsTeXFormat{LaTeX2e}
-\ProvidesPackage{verticalchronology}[2026/12/28 v1.9 Vertical historical timelines]
+\ProvidesPackage{verticalchronology}[2026/12/28 v2.0 Vertical historical timelines]
 \RequirePackage{tikz}
-\usetikzlibrary{patterns,backgrounds}
+\usetikzlibrary{patterns,backgrounds,decorations.pathreplacing}
 \newif\ifVC@calendar
 \newif\ifVC@periodlines
 \newif\ifVC@calmarkers
@@ -247,7 +247,14 @@
 % Registries are cleared at the beginning of each timeline.
 \prop_new:N \g__vc_main_ticks_prop
 \prop_new:N \g__vc_calendar_ticks_prop
-\prop_new:N \g__vc_event_nodes_prop
+\prop_new:N \g__vc_event_groups_prop
+\prop_new:N \g__vc_event_shifts_prop
+\prop_new:N \g__vc_event_counts_prop
+\int_new:N \g__vc_event_group_int
+\tl_new:N \l__vc_event_id_tl
+\tl_new:N \l__vc_event_count_tl
+\tl_new:N \l__vc_event_shift_tl
+\box_new:N \l__vc_event_item_box
 \prop_new:N \g__vc_left_nodes_prop
 \prop_new:N \g__vc_calendar_nodes_prop
 \int_new:N \g__vc_node_int
@@ -259,7 +266,10 @@
   {
     \prop_gclear:N \g__vc_main_ticks_prop
     \prop_gclear:N \g__vc_calendar_ticks_prop
-    \prop_gclear:N \g__vc_event_nodes_prop
+    \prop_gclear:N \g__vc_event_groups_prop
+    \prop_gclear:N \g__vc_event_shifts_prop
+    \prop_gclear:N \g__vc_event_counts_prop
+    \int_gzero:N \g__vc_event_group_int
     \prop_gclear:N \g__vc_left_nodes_prop
     \prop_gclear:N \g__vc_calendar_nodes_prop
   }
@@ -310,8 +320,61 @@
         #3
       }
   }
-\cs_new_protected:Npn \VC@eventGroup #1#2#3
-  {\__vc_group_node:Nnnn \g__vc_event_nodes_prop {#1}{#2}{#3}}
+% Typeset each event immediately, so content in local groups and foreach
+% loops is captured while all of its macros are still available. Keep a
+% per-date vertical box and render the complete group only at picture end.
+\cs_new_protected:Npn \__vc_event_item:n #1
+  {
+    \hbox_set:Nn \l__vc_event_item_box
+      {
+        \begin{pgfinterruptpicture}
+          \parbox[c]{\VC@eventwidth cm}
+            {\normalfont\small\color{\VC@eventcolor}\raggedright\noindent #1}
+        \end{pgfinterruptpicture}
+      }
+  }
+\cs_new_protected:Npn \VC@collectEvent #1#2#3#4
+  {
+    \tl_set:Nx \l__vc_date_key_tl {\fp_eval:n{(#1)+0}}
+    \__vc_event_item:n {#3}
+    \prop_get:NVNTF \g__vc_event_groups_prop \l__vc_date_key_tl \l__vc_event_id_tl
+      {
+        \prop_get:NVN \g__vc_event_counts_prop \l__vc_date_key_tl \l__vc_event_count_tl
+        \prop_gput:NVx \g__vc_event_counts_prop \l__vc_date_key_tl
+          {\int_eval:n{\l__vc_event_count_tl+1}}
+        \vbox_gset:cn {g__vc_event_\l__vc_event_id_tl _box}
+          {
+            \offinterlineskip
+            \vbox_unpack_drop:c {g__vc_event_\l__vc_event_id_tl _box}
+            \kern4pt
+            \box_use_drop:N \l__vc_event_item_box
+          }
+      }
+      {
+        \int_gincr:N \g__vc_event_group_int
+        \tl_set:Nx \l__vc_event_id_tl {\int_use:N \g__vc_event_group_int}
+        \prop_gput:NVx \g__vc_event_groups_prop \l__vc_date_key_tl {\l__vc_event_id_tl}
+        \prop_gput:NVx \g__vc_event_shifts_prop \l__vc_date_key_tl {\fp_eval:n{#2}}
+        \prop_gput:NVn \g__vc_event_counts_prop \l__vc_date_key_tl {1}
+        \box_if_exist:cF {g__vc_event_\l__vc_event_id_tl _box}
+          {\box_new:c {g__vc_event_\l__vc_event_id_tl _box}}
+        \vbox_gset:cn {g__vc_event_\l__vc_event_id_tl _box}
+          {\box_use_drop:N \l__vc_event_item_box}
+        #4
+      }
+  }
+\cs_new_protected:Npn \VC@drawEventGroups
+  {
+    \prop_map_inline:Nn \g__vc_event_groups_prop
+      {
+        \prop_get:NnN \g__vc_event_shifts_prop {##1} \l__vc_event_shift_tl
+        \prop_get:NnN \g__vc_event_counts_prop {##1} \l__vc_event_count_tl
+        \VC@yfor{##1}
+        \VC@drawEventGroup{##2}{\l__vc_event_shift_tl}{\l__vc_event_count_tl}
+          {\box_use:c{g__vc_event_##2_box}}
+        \box_gclear:c {g__vc_event_##2_box}
+      }
+  }
 \cs_new_protected:Npn \VC@leftGroup #1#2#3
   {\__vc_group_node:Nnnn \g__vc_left_nodes_prop {#1}{#2}{#3}}
 \cs_new_protected:Npn \VC@calendarGroup #1#2#3
@@ -383,6 +446,8 @@
     \fi
   \fi
   \end{scope}
+  % Draw each complete event group centered at its shared date.
+  \VC@drawEventGroups
   % One physical tick per date and axis, regardless of command order.
   \VC@drawTicks
   % Draw the mandatory // marks last, above event ticks and period lines.
@@ -417,16 +482,31 @@
   \VC@registerMainTick{#1}{0}%
 }
 
-% A labelled event. The first item on a date establishes the position;
-% further items on that date stack below it, sharing the tick/date label.
+% Render one event group with its midpoint at the tick plus the first
+% event's optional vertical offset. A brace is drawn for two or more items.
+\newcommand{\VC@drawEventGroup}[4]{%
+  \pgfmathsetmacro{\VC@labely}{\VC@y+(#2)}%
+  \ifnum#3>1\relax
+    \node[anchor=west,inner sep=2pt] (vc-event-group-#1)
+      at (0.67,\VC@labely) {#4};
+    \draw[\VC@eventcolor,semithick,decorate,
+      decoration={brace,amplitude=4pt}]
+      ([xshift=-2pt]vc-event-group-#1.south west) --
+      ([xshift=-2pt]vc-event-group-#1.north west);
+    \draw[\VC@eventcolor,semithick] (0.16,\VC@y) --
+      ([xshift=-6pt]vc-event-group-#1.west);
+  \else
+    \draw[\VC@eventcolor,semithick] (0.16,\VC@y) -- (0.34,\VC@labely);
+    \node[anchor=west,inner sep=2pt] at (0.38,\VC@labely) {#4};
+  \fi
+}
+% A labelled event. The first item on a date establishes the group offset;
+% further items share the tick and date label, with a centered brace.
 \newcommand{\ChronoEvent}[3][0]{%
   \VC@yfor{#2}%
   \VC@registerMainTick{#2}{1}%
-  \VC@eventGroup{#2}{%
+  \VC@collectEvent{#2}{#1}{#3}{%
     \pgfmathsetmacro{\VC@labely}{\VC@y+(#1)}%
-    \draw[\VC@eventcolor,semithick] (0.16,\VC@y) -- (0.34,\VC@labely);
-    \node[anchor=west,inner sep=2pt,text width=\VC@eventwidth cm,
-      align=left,text=\VC@eventcolor] (\VC@nodeName) at (0.38,\VC@labely) {#3};
     \ifx\VC@reference\@empty
       \node[anchor=east,inner sep=2pt,font=\small\bfseries] at (-0.18,\VC@labely) {\VC@dateformat{#2}};
     \else
@@ -444,9 +524,6 @@
         \fi
       \fi
     \fi
-  }{%
-    \node[anchor=north west,inner sep=2pt,text width=\VC@eventwidth cm,
-      align=left,text=\VC@eventcolor] (\VC@nodeName) at (\VC@previousNode.south west) {#3};
   }%
 }
 
