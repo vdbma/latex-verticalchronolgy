@@ -1,5 +1,6 @@
 \documentclass[12pt]{article}
-\usepackage[a3paper,margin=1.25cm]{geometry}
+% Keep the A3 width, but extend the page to fit the zoomed axis.
+\usepackage[paperwidth=29.7cm,paperheight=79cm,margin=1.25cm]{geometry}
 \usepackage[T1]{fontenc}
 \usepackage{lmodern}
 \usepackage{verticalchronology}
@@ -21,6 +22,7 @@
 {\small\color{black!65}11,000 BCE to 2025 CE \quad\textbullet\quad One continuous timeline with one marked scale change}\par
 \vspace{4mm}
 \begin{verticalchronology}[
+  % 32 cm at factor 1; the 5x zoom makes the axis about 67.62 cm.
   height=32, event width=10.6, period columns=4,
   period width=1.65, period gap=0.15,
   date format=\ChronoHistoricalYear,
@@ -65,11 +67,11 @@
   \ChronoPeriodIn{4}{750}{1258}{purple}{Abbasid}
   \ChronoPeriodIn{4}{1299}{1923}{violet!70!black}{Ottoman}
 
-  \ChronoPeriodLineIn{1}{\BCE{4500}}
-  \ChronoPeriodLineIn{3}{\BCE{1046}}
-  \ChronoPeriodLineIn{4}{224}
-  \ChronoPeriodLineIn{4}{750}
-  \ChronoPeriodLineIn{2}{1206}
+  \ChronoPeriodLine{\BCE{4500}}
+  \ChronoPeriodLineMC{3}{\BCE{1046}}
+  \ChronoPeriodLineMC{4}{224}
+  \ChronoPeriodLineMC{4}{750}
+  \ChronoPeriodLineMC{2}{1206}
 
   % Early agriculture and development of writing.
   \ChronoEvent{\BCE{10000}}{Early agriculture develops in Southwest Asia}
@@ -100,7 +102,7 @@
 \end{verticalchronology}
 \end{center}
 {\footnotesize\color{black!75}
-\textbf{Reading the chart.} Equal vertical distances represent equal durations within each of the two sections. The section from 1600 BCE to 2025 CE has five times the vertical scale of the earlier section. Early historical dates are approximate; movable metal type was used in East Asia before Gutenberg. Regional periods are selected; gaps do not imply absence of civilization. Pre-dyn. = Predynastic Egypt; Six Dyn. = Six Dynasties; Delhi = Delhi Sultanate; Um. = Umayyad caliphate.\par
+\textbf{Reading the chart.} Equal vertical distances represent equal durations within each of the two sections. The section from 1600 BCE to 2025 CE has five times the vertical scale of the earlier section. The 32 cm unscaled axis extends to about 67.62 cm after zooming; // marks the change. Early historical dates are approximate; movable metal type was used in East Asia before Gutenberg. Regional periods are selected; gaps do not imply absence of civilization. Pre-dyn. = Predynastic Egypt; Six Dyn. = Six Dynasties; Delhi = Delhi Sultanate; Um. = Umayyad caliphate.\par
 \textbf{Calendar.} The left axis mirrors events only, showing the arithmetic/tabular Hijri year on 31 December of each nominal Gregorian year, not an exact event date. Negative years extend the calendar mathematically before its 622 CE epoch (no year zero); it was not historically used then. Observed lunar dates may differ. The main axis uses astronomical coordinates displayed as BCE/CE.\par
 \textbf{Recurrences.} The comet model uses a fixed 76-year interval (actual returns vary; for example, the 1835 return is represented by 1834).\par
 \textbf{Sources:} \source{https://humanorigins.si.edu/human-characteristics/humans-change-world}{Smithsonian: farming};
