@@ -11,10 +11,6 @@
 \newcommand{\BCE}[1]{\ChronoBCE{#1}}
 \newcommand{\source}[2]{\href{#1}{\textbf{#2}}}
 
-% A single scale change. All other years have scale factor 1.
-% The interval from 1600 BCE to 2025 is expanded by a factor of five.
-\newscale{\BCE{1600}}{2025}{5}
-
 \begin{document}
 \begin{center}
 {\LARGE\bfseries World history: agriculture, writing, religions and recurring events}\par
@@ -34,6 +30,8 @@
   period lines=false,
   period line style={black!30,densely dashed,line width=0.40pt}
 ]{\BCE{11000}}{2025}
+  % A single scale change; all other years have scale factor 1.
+  \newscale{\BCE{1600}}{2025}{5}
 
   % No default ticks on either axis: only actual events are marked.
   % The secondary axis automatically mirrors those events, including

@@ -1,5 +1,5 @@
 \NeedsTeXFormat{LaTeX2e}
-\ProvidesPackage{verticalchronology}[2026/12/28 v1.6 Vertical historical timelines]
+\ProvidesPackage{verticalchronology}[2026/12/28 v1.9 Vertical historical timelines]
 \RequirePackage{tikz}
 \usetikzlibrary{patterns,backgrounds}
 \newif\ifVC@calendar
@@ -75,11 +75,12 @@
   \pgfmathsetmacro{\VC@bandright}{\VC@bandleft+\VC@periodwidth}%
   \pgfmathsetmacro{\VC@bandcenter}{(\VC@bandleft+\VC@bandright)/2}%
 }
-% Public scale declarations, made before the environment starts.
+% Public scale declarations at the start of each timeline, before
+% any dated content is positioned.
 % Unspecified sections have factor 1. Factors are relative, not cm/year.
 % The configured height is the unscaled chart height (factor 1).
 % Zoomed intervals add to, or subtract from, the physical chart height.
-% Scales are local to the current TeX group; use \clearscales to reset them.
+% Each timeline automatically starts with an empty set of scales.
 \ExplSyntaxOn
 \seq_new:N \l__vc_scales_seq
 \seq_new:N \l__vc_boundaries_seq
@@ -87,6 +88,10 @@
 \fp_new:N \l__vc_new_end_fp
 \fp_new:N \l__vc_new_factor_fp
 \bool_new:N \l__vc_scale_valid_bool
+\tl_new:N \l__vc_new_scale_tl
+\tl_new:N \l__vc_scale_conflict_tl
+\bool_new:N \l__vc_timeline_active_bool
+\bool_new:N \g__vc_scale_locked_bool
 \fp_new:N \l__vc_map_from_fp
 \fp_new:N \l__vc_distance_fp
 \fp_new:N \l__vc_span_fp
@@ -98,36 +103,74 @@
   {
     \fp_compare:nT
       { max(#1, \l__vc_new_beg_fp) < min(#2, \l__vc_new_end_fp) }
-      { \bool_set_false:N \l__vc_scale_valid_bool }
+      {
+        \bool_set_false:N \l__vc_scale_valid_bool
+        \tl_set:Nn \l__vc_scale_conflict_tl {#1~to~#2~(factor~#3)}
+        \seq_map_break:
+      }
   }
+% Once a date has been mapped, changing its scale would invalidate
+% the positions already drawn. Keep declarations in the setup section.
 \NewDocumentCommand \newscale { m m m }
+  {
+    \bool_if:NTF \l__vc_timeline_active_bool
+      {
+        \bool_if:NTF \g__vc_scale_locked_bool
+          {
+            \PackageError{verticalchronology}{Scale~declaration~after~dated~content}
+              {Declare~all~scales~before~the~first~event,~period~or~tick.}
+          }
+          {
+            \__vc_new_scale:nnn {#1}{#2}{#3}
+            \VC@prepareScales
+          }
+      }
+      {
+        \PackageError{verticalchronology}{Scale~declaration~outside~verticalchronology}
+          {Put~\string\newscale~at~the~beginning~of~a~verticalchronology~environment.}
+      }
+  }
+\cs_new_protected:Npn \__vc_new_scale:nnn #1#2#3
   {
     \fp_set:Nn \l__vc_new_beg_fp {#1}
     \fp_set:Nn \l__vc_new_end_fp {#2}
     \fp_set:Nn \l__vc_new_factor_fp {#3}
-    \bool_set_true:N \l__vc_scale_valid_bool
-    \fp_compare:nF
+    \fp_compare:nTF
       { \l__vc_new_beg_fp < \l__vc_new_end_fp && \l__vc_new_factor_fp > 0 }
-      { \bool_set_false:N \l__vc_scale_valid_bool }
-    \seq_map_inline:Nn \l__vc_scales_seq { \__vc_check_overlap:nnn ##1 }
-    \bool_if:NTF \l__vc_scale_valid_bool
       {
-        \fp_compare:nNnF {\l__vc_new_factor_fp} = {1}
+        \tl_set:Nx \l__vc_new_scale_tl
           {
-            \seq_put_right:Nx \l__vc_scales_seq
+            {\fp_to_decimal:N \l__vc_new_beg_fp}
+            {\fp_to_decimal:N \l__vc_new_end_fp}
+            {\fp_to_decimal:N \l__vc_new_factor_fp}
+          }
+        % Repeating an identical declaration is harmless; do not
+        % register the interval twice or count its scale twice.
+        \seq_if_in:NVF \l__vc_scales_seq \l__vc_new_scale_tl
+          {
+            \bool_set_true:N \l__vc_scale_valid_bool
+            \seq_map_inline:Nn \l__vc_scales_seq {\__vc_check_overlap:nnn ##1}
+            \bool_if:NTF \l__vc_scale_valid_bool
               {
-                {\fp_to_decimal:N \l__vc_new_beg_fp}
-                {\fp_to_decimal:N \l__vc_new_end_fp}
-                {\fp_to_decimal:N \l__vc_new_factor_fp}
+                \fp_compare:nNnF {\l__vc_new_factor_fp} = {1}
+                  {\seq_put_right:NV \l__vc_scales_seq \l__vc_new_scale_tl}
+              }
+              {
+                \PackageError{verticalchronology}
+                  {Scale~\fp_to_decimal:N \l__vc_new_beg_fp\space to~
+                   \fp_to_decimal:N \l__vc_new_end_fp\space (factor~
+                   \fp_to_decimal:N \l__vc_new_factor_fp)~
+                   overlaps~existing~scale~\l__vc_scale_conflict_tl}
+                  {Choose~nonoverlapping~intervals~within~this~timeline.}
               }
           }
       }
       {
-        \PackageError{verticalchronology}{Invalid~or~overlapping~scale~interval}
-          {Use~begin<end,~a~positive~factor,~and~nonoverlapping~intervals.}
+        \PackageError{verticalchronology}{Invalid~scale~interval~or~factor}
+          {Use~begin<end~and~a~positive~scale~factor.}
       }
   }
-\NewDocumentCommand \clearscales {} { \seq_clear:N \l__vc_scales_seq }
+
 
 % Weighted distance to the latest year, clipping each interval.
 \cs_new_protected:Npn \__vc_add_distance:nnn #1#2#3
@@ -148,8 +191,17 @@
     \edef\VC@actualheight
       {\fp_eval:n{\VC@height * \l__vc_distance_fp / \l__vc_span_fp}}
   }
+\cs_new_protected:Npn \VC@startScales
+  {
+    \seq_clear:N \l__vc_scales_seq
+    \bool_set_true:N \l__vc_timeline_active_bool
+    \bool_gset_false:N \g__vc_scale_locked_bool
+    \VC@prepareScales
+  }
 \cs_new_protected:Npn \VC@yfor #1
   {
+    \bool_if:NT \l__vc_timeline_active_bool
+      {\bool_gset_true:N \g__vc_scale_locked_bool}
     \__vc_distance:n {#1}
     \edef\VC@y{\fp_eval:n{-\VC@height * \l__vc_distance_fp / \l__vc_span_fp}}
   }
@@ -188,6 +240,88 @@
         \fp_compare:nT {\VC@first < ##1 && ##1 < \VC@last}
           { \__vc_mark_if_changed:n {##1} }
       }
+  }
+
+% Per-timeline tick and label registries. Global assignments survive the
+% internal groups used by recurring events, TikZ scopes and foreach loops.
+% Registries are cleared at the beginning of each timeline.
+\prop_new:N \g__vc_main_ticks_prop
+\prop_new:N \g__vc_calendar_ticks_prop
+\prop_new:N \g__vc_event_nodes_prop
+\prop_new:N \g__vc_left_nodes_prop
+\prop_new:N \g__vc_calendar_nodes_prop
+\int_new:N \g__vc_node_int
+\tl_new:N \l__vc_date_key_tl
+\tl_new:N \l__vc_previous_node_tl
+\tl_new:N \l__vc_tick_kind_tl
+
+\cs_new_protected:Npn \VC@resetTicks
+  {
+    \prop_gclear:N \g__vc_main_ticks_prop
+    \prop_gclear:N \g__vc_calendar_ticks_prop
+    \prop_gclear:N \g__vc_event_nodes_prop
+    \prop_gclear:N \g__vc_left_nodes_prop
+    \prop_gclear:N \g__vc_calendar_nodes_prop
+  }
+% Main axis tick kinds: 0=minor, 1=event, 2=left annotation, 3=both.
+\cs_new_protected:Npn \VC@registerMainTick #1#2
+  {
+    \tl_set:Nx \l__vc_date_key_tl {\fp_eval:n{(#1)+0}}
+    \prop_get:NVNTF \g__vc_main_ticks_prop \l__vc_date_key_tl \l__vc_tick_kind_tl
+      {
+        \int_compare:nNnT {#2} > {0}
+          {
+            \int_compare:nNnTF {\l__vc_tick_kind_tl} = {0}
+              {\prop_gput:NVn \g__vc_main_ticks_prop \l__vc_date_key_tl {#2}}
+              {
+                \int_compare:nNnF {\l__vc_tick_kind_tl} = {#2}
+                  {\prop_gput:NVn \g__vc_main_ticks_prop \l__vc_date_key_tl {3}}
+              }
+          }
+      }
+      {\prop_gput:NVn \g__vc_main_ticks_prop \l__vc_date_key_tl {#2}}
+  }
+% Secondary axis tick kinds: 0=minor, 1=labelled.
+\cs_new_protected:Npn \VC@registerCalendarTick #1#2
+  {
+    \tl_set:Nx \l__vc_date_key_tl {\fp_eval:n{(#1)+0}}
+    \prop_get:NVNTF \g__vc_calendar_ticks_prop \l__vc_date_key_tl \l__vc_tick_kind_tl
+      {
+        \int_compare:nNnT {#2} > {\l__vc_tick_kind_tl}
+          {\prop_gput:NVn \g__vc_calendar_ticks_prop \l__vc_date_key_tl {#2}}
+      }
+      {\prop_gput:NVn \g__vc_calendar_ticks_prop \l__vc_date_key_tl {#2}}
+  }
+% First dated label keeps its chosen offset. Subsequent labels of the same
+% kind and date stack below the preceding node (including multiline labels).
+\cs_new_protected:Npn \__vc_group_node:Nnnn #1#2#3#4
+  {
+    \tl_set:Nx \l__vc_date_key_tl {\fp_eval:n{(#2)+0}}
+    \int_gincr:N \g__vc_node_int
+    \edef\VC@nodeName{vc-label-\int_use:N \g__vc_node_int}
+    \prop_get:NVNTF #1 \l__vc_date_key_tl \l__vc_previous_node_tl
+      {
+        \edef\VC@previousNode{\tl_use:N \l__vc_previous_node_tl}
+        \prop_gput:NVx #1 \l__vc_date_key_tl {\VC@nodeName}
+        #4
+      }
+      {
+        \prop_gput:NVx #1 \l__vc_date_key_tl {\VC@nodeName}
+        #3
+      }
+  }
+\cs_new_protected:Npn \VC@eventGroup #1#2#3
+  {\__vc_group_node:Nnnn \g__vc_event_nodes_prop {#1}{#2}{#3}}
+\cs_new_protected:Npn \VC@leftGroup #1#2#3
+  {\__vc_group_node:Nnnn \g__vc_left_nodes_prop {#1}{#2}{#3}}
+\cs_new_protected:Npn \VC@calendarGroup #1#2#3
+  {\__vc_group_node:Nnnn \g__vc_calendar_nodes_prop {#1}{#2}{#3}}
+\cs_new_protected:Npn \VC@drawTicks
+  {
+    \prop_map_inline:Nn \g__vc_main_ticks_prop
+      {\VC@yfor{##1}\VC@mainTickShape{##2}}
+    \prop_map_inline:Nn \g__vc_calendar_ticks_prop
+      {\VC@yfor{##1}\VC@calendarTickShape{##2}}
   }
 
 % Arithmetic/civil Hijri year on 31 December of the nominal Gregorian year.
@@ -230,10 +364,16 @@
   \ifdim\VC@last pt>\VC@first pt\relax\else
     \PackageError{verticalchronology}{The latest year must exceed the earliest year}{Reverse the year arguments.}%
   \fi
-  \VC@prepareScales
+  \VC@startScales
+  \VC@resetTicks
   \VC@columncoords{1}%
   \pgfmathsetmacro{\VC@calx}{-\VC@caldistance}%
   \begin{tikzpicture}[x=1cm,y=1cm,font=\small]
+}{%
+  % Setup declarations inside the picture may have changed its length.
+  % Recompute the final extent and draw the axes behind dated content.
+  \VC@prepareScales
+  \begin{scope}[on background layer]
   \draw[\VC@axiscolor,line width=0.6pt] (0,0) -- (0,-\VC@actualheight);
   \ifVC@calendar
     \draw[\VC@calcolor,line width=0.45pt] (\VC@calx,0) -- (\VC@calx,-\VC@actualheight);
@@ -242,73 +382,110 @@
         font=\scriptsize\bfseries] at (\VC@calx,0.12) {\VC@callabel};
     \fi
   \fi
-}{%
+  \end{scope}
+  % One physical tick per date and axis, regardless of command order.
+  \VC@drawTicks
   % Draw the mandatory // marks last, above event ticks and period lines.
   \VC@drawScaleMarkers
   \end{tikzpicture}%
 }
 
+% Final physical tick shapes (one draw per registered main/secondary date).
+\newcommand{\VC@mainTickShape}[1]{%
+  \ifcase#1\relax
+    \draw[\VC@axiscolor,line width=0.35pt] (-0.08,\VC@y) -- (0.08,\VC@y);
+  \or
+    \draw[\VC@eventcolor,semithick] (-0.11,\VC@y) -- (0.16,\VC@y);
+  \or
+    \draw[\VC@axiscolor] (-0.18,\VC@y) -- (0,\VC@y);
+  \or
+    \draw[\VC@eventcolor,semithick] (-0.18,\VC@y) -- (0.16,\VC@y);
+  \fi
+}
+\newcommand{\VC@calendarTickShape}[1]{%
+  \ifcase#1\relax
+    \draw[\VC@calcolor,line width=0.45pt]
+      ({\VC@calx-0.08},\VC@y) -- ({\VC@calx+0.08},\VC@y);
+  \or
+    \draw[\VC@calcolor,line width=0.45pt]
+      (\VC@calx,\VC@y) -- ({\VC@calx-0.1},\VC@y);
+  \fi
+}
 % An unlabelled minor tick at its exact chronological position.
 \newcommand{\ChronoTick}[1]{%
   \VC@yfor{#1}%
-  \draw[\VC@axiscolor,line width=0.35pt] (-0.08,\VC@y) -- (0.08,\VC@y);
+  \VC@registerMainTick{#1}{0}%
 }
 
-% A labelled tick. A manual label offset in cm avoids congestion.
-% Positive = up; negative = down. Tick itself stays at the exact date.
+% A labelled event. The first item on a date establishes the position;
+% further items on that date stack below it, sharing the tick/date label.
 \newcommand{\ChronoEvent}[3][0]{%
   \VC@yfor{#2}%
-  \pgfmathsetmacro{\VC@labely}{\VC@y+(#1)}%
-  \draw[\VC@eventcolor,semithick] (-0.11,\VC@y) -- (0.16,\VC@y)
-    -- (0.34,\VC@labely);
-  \node[anchor=west,inner sep=2pt,text width=\VC@eventwidth cm,
-    align=left,text=\VC@eventcolor] at (0.38,\VC@labely) {#3};
-  \ifx\VC@reference\@empty
-    \node[anchor=east,inner sep=2pt,font=\small\bfseries] at (-0.18,\VC@labely) {\VC@dateformat{#2}};
-  \else
-    \pgfmathtruncatemacro{\VC@secondary}{\VC@reference-(#2)}%
-    \node[anchor=east,inner sep=2pt,align=right,font=\small\bfseries]
-      at (-0.18,\VC@labely) {\VC@dateformat{#2}\ {\normalfont\scriptsize\color{black!55}(\VC@secondary)}};
-  \fi
-  % Optional mirrored marker at the same actual year, not label offset.
-  \ifVC@calendar
-    \ifVC@calmarkers
-      \ifx\VC@caleventlabel\@empty
-        \ChronoCalendarTick{#2}%
-      \else
-        \ChronoCalendarDate[#1]{#2}{\VC@caleventlabel{#2}}%
+  \VC@registerMainTick{#2}{1}%
+  \VC@eventGroup{#2}{%
+    \pgfmathsetmacro{\VC@labely}{\VC@y+(#1)}%
+    \draw[\VC@eventcolor,semithick] (0.16,\VC@y) -- (0.34,\VC@labely);
+    \node[anchor=west,inner sep=2pt,text width=\VC@eventwidth cm,
+      align=left,text=\VC@eventcolor] (\VC@nodeName) at (0.38,\VC@labely) {#3};
+    \ifx\VC@reference\@empty
+      \node[anchor=east,inner sep=2pt,font=\small\bfseries] at (-0.18,\VC@labely) {\VC@dateformat{#2}};
+    \else
+      \pgfmathtruncatemacro{\VC@secondary}{\VC@reference-(#2)}%
+      \node[anchor=east,inner sep=2pt,align=right,font=\small\bfseries]
+        at (-0.18,\VC@labely) {\VC@dateformat{#2}\ {\normalfont\scriptsize\color{black!55}(\VC@secondary)}};
+    \fi
+    % Mirror the date once, at its actual position.
+    \ifVC@calendar
+      \ifVC@calmarkers
+        \ifx\VC@caleventlabel\@empty
+          \ChronoCalendarTick{#2}%
+        \else
+          \ChronoCalendarDate[#1]{#2}{\VC@caleventlabel{#2}}%
+        \fi
       \fi
     \fi
-  \fi
+  }{%
+    \node[anchor=north west,inner sep=2pt,text width=\VC@eventwidth cm,
+      align=left,text=\VC@eventcolor] (\VC@nodeName) at (\VC@previousNode.south west) {#3};
+  }%
 }
 
-% An annotation on the left, without changing the event scale.
+% An annotation on the left, sharing the tick at that date.
 \newcommand{\ChronoLeft}[3][0]{%
   \VC@yfor{#2}%
-  \pgfmathsetmacro{\VC@labely}{\VC@y+(#1)}%
-  \draw[\VC@axiscolor] (0,\VC@y) -- (-0.18,\VC@y) -- (-0.34,\VC@labely);
-  \node[anchor=east,inner sep=2pt,align=right,font=\small]
-     at (-0.38,\VC@labely) {#3};
+  \VC@registerMainTick{#2}{2}%
+  \VC@leftGroup{#2}{%
+    \pgfmathsetmacro{\VC@labely}{\VC@y+(#1)}%
+    \draw[\VC@axiscolor] (-0.18,\VC@y) -- (-0.34,\VC@labely);
+    \node[anchor=east,inner sep=2pt,align=right,font=\small]
+      (\VC@nodeName) at (-0.38,\VC@labely) {#3};
+  }{%
+    \node[anchor=north east,inner sep=2pt,align=right,font=\small]
+      (\VC@nodeName) at (\VC@previousNode.south east) {#3};
+  }%
 }
 
 % Explicit unlabelled tick on the alternate calendar (never automatic).
 \newcommand{\ChronoCalendarTick}[1]{%
   \VC@yfor{#1}%
-  \draw[\VC@calcolor,line width=0.45pt]
-    ({\VC@calx-0.08},\VC@y) -- ({\VC@calx+0.08},\VC@y);
+  \VC@registerCalendarTick{#1}{0}%
 }
 
 % A date from an independent calendar, mapped to the main axis year.
-% The optional label shift is in centimetres (positive = up).
-% Format the alternate date freely: numbers, text, era names, etc.
+% The first label sets the offset; further labels share its tick.
 \newcommand{\ChronoCalendarDate}[3][0]{%
   \VC@yfor{#2}%
-  \pgfmathsetmacro{\VC@labely}{\VC@y+(#1)}%
-  \draw[\VC@calcolor,line width=0.45pt]
-    (\VC@calx,\VC@y) -- ({\VC@calx-0.1},\VC@y)
-    -- ({\VC@calx-0.26},\VC@labely);
-  \node[anchor=east,inner sep=2pt,align=right,font=\small,text=\VC@calcolor]
-    at ({\VC@calx-0.28},\VC@labely) {#3};
+  \VC@registerCalendarTick{#2}{1}%
+  \VC@calendarGroup{#2}{%
+    \pgfmathsetmacro{\VC@labely}{\VC@y+(#1)}%
+    \draw[\VC@calcolor,line width=0.45pt]
+      ({\VC@calx-0.1},\VC@y) -- ({\VC@calx-0.26},\VC@labely);
+    \node[anchor=east,inner sep=2pt,align=right,font=\small,text=\VC@calcolor]
+      (\VC@nodeName) at ({\VC@calx-0.28},\VC@labely) {#3};
+  }{%
+    \node[anchor=north east,inner sep=2pt,align=right,font=\small,text=\VC@calcolor]
+      (\VC@nodeName) at (\VC@previousNode.south east) {#3};
+  }%
 }
 
 % Draw a line from the central timeline to a specific period column.
