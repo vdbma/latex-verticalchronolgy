@@ -1,27 +1,71 @@
 \NeedsTeXFormat{LaTeX2e}
-\ProvidesPackage{verticalchronology}[2026/12/28 v2.0 Vertical historical timelines]
+\ProvidesPackage{verticalchronology}[2026/12/29 v2.3 Vertical historical timelines]
 \RequirePackage{tikz}
 \usetikzlibrary{patterns,backgrounds,decorations.pathreplacing}
 \newif\ifVC@calendar
 \newif\ifVC@periodlines
 \newif\ifVC@calmarkers
+\newif\ifVC@ordered
+\newif\ifVC@collecting
 
-% Environment options are dimensions in centimetres (without units).
+% Public lengths are ordinary TeX dimensions (cm, mm, pt, etc.).
+% Keep a single internal coordinate unit, cm, for geometry calculations.
+\ExplSyntaxOn
+\tl_new:N \l__vc_length_input_tl
+\cs_new_protected:Npn \VC@setLength #1#2#3
+  {
+    \tl_set:Nx \l__vc_length_input_tl {#3}
+    % Reject bare numbers explicitly rather than silently treating them
+    % as points or centimetres. TeX handles actual dimension expressions.
+    \exp_args:NnV \regex_match:nnTF
+      {\A\s*(?:[+\-]?\s*(?:\d+(?:[.,]\d*)?|[.,]\d+))?\s*\Z}
+      \l__vc_length_input_tl
+      {
+        \PackageError{verticalchronology}{The~#2~length~requires~a~unit}
+          {Use~a~TeX~dimension,~for~example~20cm,~5mm,~12pt,~or~0pt.}
+        \cs_set:Npn #1 {0}
+      }
+      {
+        \cs_set:Npx #1
+          {\fp_eval:n{\dim_to_fp:n{#3}/\dim_to_fp:n{1cm}}}
+      }
+  }
+\ExplSyntaxOff
+% Save the label font before TikZ switches to its temporary nullfont.
+% Relative font units in label offsets then refer to the small text font.
+\newcommand{\VC@saveLabelFont}{%
+  \begingroup
+  \normalfont\small
+  \edef\VC@next{\endgroup\def\noexpand\VC@labelFont{\the\font}}%
+  \VC@next
+}
+% Evaluate once, without changing picture geometry or delaying evaluation
+% of a user length register until an ordered-mode label is drawn.
+\newcommand{\VC@setOffset}[1]{%
+  \begingroup
+  \VC@labelFont
+  \VC@setLength\VC@offset{label offset}{#1}%
+  \edef\VC@next{\endgroup\def\noexpand\VC@offset{\VC@offset}}%
+  \VC@next
+}
+
 \pgfkeys{
   /verticalchronology/.is family,
   /verticalchronology,
-  height/.store in=\VC@height,
-  event width/.store in=\VC@eventwidth,
-  period width/.store in=\VC@periodwidth,
+  height/.code={\VC@setLength\VC@height{height}{#1}},
+  ordered/.is if=VC@ordered,
+  ordered/.default=true,
+  event width/.code={\VC@setLength\VC@eventwidth{event width}{#1}},
+  period width/.code={\VC@setLength\VC@periodwidth{period width}{#1}},
   period columns/.store in=\VC@periodcolumns,
-  period gap/.store in=\VC@periodgap,
+  period gap/.code={\VC@setLength\VC@periodgap{period gap}{#1}},
   date format/.store in=\VC@dateformat,
   reference year/.store in=\VC@reference,
   axis color/.store in=\VC@axiscolor,
   event color/.store in=\VC@eventcolor,
   left calendar/.is if=VC@calendar,
   left calendar/.default=true,
-  calendar distance/.store in=\VC@caldistance,
+  calendar distance/.code={\VC@setLength\VC@caldistance{calendar distance}{#1}},
   calendar color/.store in=\VC@calcolor,
   calendar label/.store in=\VC@callabel,
   calendar event markers/.is if=VC@calmarkers,
@@ -31,17 +75,18 @@
   period lines/.default=true,
   period line style/.code={\tikzset{VC period boundary/.style={#1}}},
   defaults/.style={
-    height=22,
-    event width=10,
-    period width=1.6,
+    height=22cm,
+    ordered=false,
+    event width=10cm,
+    period width=1.6cm,
     period columns=1,
-    period gap=0.15,
+    period gap=0.15cm,
     date format=\VC@identity,
     reference year={},
     axis color=black!45,
     event color=blue!45!black,
     left calendar=false,
-    calendar distance=2.6,
+    calendar distance=2.6cm,
     calendar color=black!65,
     calendar label={},
     calendar event markers=false,
@@ -115,15 +160,19 @@
   {
     \bool_if:NTF \l__vc_timeline_active_bool
       {
-        \bool_if:NTF \g__vc_scale_locked_bool
-          {
-            \PackageError{verticalchronology}{Scale~declaration~after~dated~content}
-              {Declare~all~scales~before~the~first~event,~period~or~tick.}
-          }
-          {
-            \__vc_new_scale:nnn {#1}{#2}{#3}
-            \VC@prepareScales
-          }
+        \ifVC@ordered
+          \PackageWarning{verticalchronology}{Scale~declaration~ignored~in~ordered~mode}
+        \else
+          \bool_if:NTF \g__vc_scale_locked_bool
+            {
+              \PackageError{verticalchronology}{Scale~declaration~after~dated~content}
+                {Declare~all~scales~before~the~first~event,~period~or~tick.}
+            }
+            {
+              \__vc_new_scale:nnn {#1}{#2}{#3}
+              \VC@prepareScales
+            }
+        \fi
       }
       {
         \PackageError{verticalchronology}{Scale~declaration~outside~verticalchronology}
@@ -198,12 +247,97 @@
     \bool_gset_false:N \g__vc_scale_locked_bool
     \VC@prepareScales
   }
+% Ordered mode collects every distinct date in one pass. Dated drawing
+% operations are queued until their ranks are known. Numerical endpoints
+% are included even when they have no event; the axis height stays fixed.
+\prop_new:N \g__vc_ordered_dates_prop
+\seq_new:N \l__vc_ordered_dates_seq
+\prop_new:N \l__vc_ordered_ranks_prop
+\seq_new:N \g__vc_draw_queue_seq
+\tl_new:N \l__vc_draw_item_tl
+\tl_new:N \l__vc_order_key_tl
+\tl_new:N \l__vc_rank_tl
+\tl_new:N \l__vc_first_rank_tl
+\tl_new:N \l__vc_last_rank_tl
+\int_new:N \l__vc_rank_int
+
+\cs_new_protected:Npn \__vc_order_add:n #1
+  {
+    \tl_set:Nx \l__vc_order_key_tl {\fp_eval:n{(#1)+0}}
+    \prop_gput:NVn \g__vc_ordered_dates_prop \l__vc_order_key_tl {1}
+  }
+\cs_new_protected:Npn \VC@periodBounds #1#2
+  {
+    \edef\VC@periodfrom{\fp_eval:n{max(min((#1),(#2)),\VC@first)}}
+    \edef\VC@periodto{\fp_eval:n{min(max((#1),(#2)),\VC@last)}}
+  }
+\cs_new_protected:Npn \VC@startOrdered
+  {
+    \VC@collectingfalse
+    \ifVC@ordered
+      \VC@collectingtrue
+      \prop_gclear:N \g__vc_ordered_dates_prop
+      \seq_gclear:N \g__vc_draw_queue_seq
+      \__vc_order_add:n {\VC@first}
+      \__vc_order_add:n {\VC@last}
+    \fi
+  }
+% Capture local date/shift/style macros while retaining robust LaTeX
+% commands in deferred labels. The command at the head is protected
+% by the caller with \noexpand.
+\cs_new_protected:Npn \VC@enqueue #1
+  {
+    \protected@edef\l__vc_draw_item_tl{#1}
+    \seq_gput_right:NV \g__vc_draw_queue_seq \l__vc_draw_item_tl
+  }
+\cs_new_protected:Npn \VC@finishOrdered
+  {
+    \ifVC@ordered
+      \VC@collectingfalse
+      \seq_clear:N \l__vc_ordered_dates_seq
+      \prop_map_inline:Nn \g__vc_ordered_dates_prop
+        {\seq_put_right:Nn \l__vc_ordered_dates_seq {##1}}
+      \seq_sort:Nn \l__vc_ordered_dates_seq
+        {
+          \fp_compare:nNnTF {##1} > {##2}
+            {\sort_return_swapped:}{\sort_return_same:}
+        }
+      \prop_clear:N \l__vc_ordered_ranks_prop
+      \int_zero:N \l__vc_rank_int
+      \seq_map_inline:Nn \l__vc_ordered_dates_seq
+        {
+          \prop_put:Nnx \l__vc_ordered_ranks_prop {##1}
+            {\int_use:N \l__vc_rank_int}
+          \int_incr:N \l__vc_rank_int
+        }
+      \tl_set:Nx \l__vc_order_key_tl {\fp_eval:n{(\VC@first)+0}}
+      \prop_get:NVN \l__vc_ordered_ranks_prop \l__vc_order_key_tl \l__vc_first_rank_tl
+      \tl_set:Nx \l__vc_order_key_tl {\fp_eval:n{(\VC@last)+0}}
+      \prop_get:NVN \l__vc_ordered_ranks_prop \l__vc_order_key_tl \l__vc_last_rank_tl
+      \seq_map_inline:Nn \g__vc_draw_queue_seq {##1}
+      \seq_gclear:N \g__vc_draw_queue_seq
+      \prop_gclear:N \g__vc_ordered_dates_prop
+    \fi
+  }
 \cs_new_protected:Npn \VC@yfor #1
   {
     \bool_if:NT \l__vc_timeline_active_bool
       {\bool_gset_true:N \g__vc_scale_locked_bool}
-    \__vc_distance:n {#1}
-    \edef\VC@y{\fp_eval:n{-\VC@height * \l__vc_distance_fp / \l__vc_span_fp}}
+    \ifVC@ordered
+      \ifVC@collecting
+        \__vc_order_add:n {#1}
+        \def\VC@y{0}
+      \else
+        \tl_set:Nx \l__vc_order_key_tl {\fp_eval:n{(#1)+0}}
+        \prop_get:NVN \l__vc_ordered_ranks_prop \l__vc_order_key_tl \l__vc_rank_tl
+        \edef\VC@y{\fp_eval:n{
+          -\VC@height * (\l__vc_last_rank_tl - \l__vc_rank_tl)
+          / (\l__vc_last_rank_tl - \l__vc_first_rank_tl)}}
+      \fi
+    \else
+      \__vc_distance:n {#1}
+      \edef\VC@y{\fp_eval:n{-\VC@height * \l__vc_distance_fp / \l__vc_span_fp}}
+    \fi
   }
 
 % Mark distinct internal scale boundaries on both displayed axes.
@@ -429,10 +563,14 @@
   \fi
   \VC@startScales
   \VC@resetTicks
+  \VC@startOrdered
   \VC@columncoords{1}%
   \pgfmathsetmacro{\VC@calx}{-\VC@caldistance}%
+  \VC@saveLabelFont
   \begin{tikzpicture}[x=1cm,y=1cm,font=\small]
 }{%
+  % Resolve ranks before drawing dates, periods or event groups.
+  \VC@finishOrdered
   % Setup declarations inside the picture may have changed its length.
   % Recompute the final extent and draw the axes behind dated content.
   \VC@prepareScales
@@ -502,17 +640,26 @@
 }
 % A labelled event. The first item on a date establishes the group offset;
 % further items share the tick and date label, with a centered brace.
-\newcommand{\ChronoEvent}[3][0]{%
+\newcommand{\VC@drawEventDate}[2]{%
+  \VC@yfor{#1}%
+    \pgfmathsetmacro{\VC@labely}{\VC@y+(#2)}%
+    \ifx\VC@reference\@empty
+      \node[anchor=east,inner sep=2pt,font=\small\bfseries] at (-0.18,\VC@labely) {\VC@dateformat{#1}};
+    \else
+      \pgfmathtruncatemacro{\VC@secondary}{(#1)-(\VC@reference)}%
+      \node[anchor=east,inner sep=2pt,align=right,font=\small\bfseries]
+        at (-0.18,\VC@labely) {\VC@dateformat{#1}\ {\normalfont\scriptsize\color{black!55}(\ifnum\VC@secondary>0\relax+\fi\VC@secondary)}};
+    \fi
+}
+\newcommand{\ChronoEvent}[3][0pt]{%
+  \VC@setOffset{#1}%
   \VC@yfor{#2}%
   \VC@registerMainTick{#2}{1}%
-  \VC@collectEvent{#2}{#1}{#3}{%
-    \pgfmathsetmacro{\VC@labely}{\VC@y+(#1)}%
-    \ifx\VC@reference\@empty
-      \node[anchor=east,inner sep=2pt,font=\small\bfseries] at (-0.18,\VC@labely) {\VC@dateformat{#2}};
+  \VC@collectEvent{#2}{\VC@offset}{#3}{%
+    \ifVC@collecting
+      \VC@enqueue{\noexpand\VC@drawEventDate{#2}{\VC@offset}}%
     \else
-      \pgfmathtruncatemacro{\VC@secondary}{\VC@reference-(#2)}%
-      \node[anchor=east,inner sep=2pt,align=right,font=\small\bfseries]
-        at (-0.18,\VC@labely) {\VC@dateformat{#2}\ {\normalfont\scriptsize\color{black!55}(\VC@secondary)}};
+      \VC@drawEventDate{#2}{\VC@offset}%
     \fi
     % Mirror the date once, at its actual position.
     \ifVC@calendar
@@ -520,7 +667,7 @@
         \ifx\VC@caleventlabel\@empty
           \ChronoCalendarTick{#2}%
         \else
-          \ChronoCalendarDate[#1]{#2}{\VC@caleventlabel{#2}}%
+          \VC@calendarDateAt{\VC@offset}{#2}{\VC@caleventlabel{#2}}%
         \fi
       \fi
     \fi
@@ -528,9 +675,18 @@
 }
 
 % An annotation on the left, sharing the tick at that date.
-\newcommand{\ChronoLeft}[3][0]{%
+\newcommand{\ChronoLeft}[3][0pt]{%
+  \VC@setOffset{#1}%
   \VC@yfor{#2}%
   \VC@registerMainTick{#2}{2}%
+  \ifVC@collecting
+    \VC@enqueue{\noexpand\VC@drawLeft{\VC@offset}{#2}{#3}}%
+  \else
+    \VC@drawLeft{\VC@offset}{#2}{#3}%
+  \fi
+}
+\newcommand{\VC@drawLeft}[3]{%
+  \VC@yfor{#2}%
   \VC@leftGroup{#2}{%
     \pgfmathsetmacro{\VC@labely}{\VC@y+(#1)}%
     \draw[\VC@axiscolor] (-0.18,\VC@y) -- (-0.34,\VC@labely);
@@ -550,9 +706,21 @@
 
 % A date from an independent calendar, mapped to the main axis year.
 % The first label sets the offset; further labels share its tick.
-\newcommand{\ChronoCalendarDate}[3][0]{%
+\newcommand{\ChronoCalendarDate}[3][0pt]{%
+  \VC@setOffset{#1}%
+  \VC@calendarDateAt{\VC@offset}{#2}{#3}%
+}
+\newcommand{\VC@calendarDateAt}[3]{%
   \VC@yfor{#2}%
   \VC@registerCalendarTick{#2}{1}%
+  \ifVC@collecting
+    \VC@enqueue{\noexpand\VC@drawCalendarDate{#1}{#2}{#3}}%
+  \else
+    \VC@drawCalendarDate{#1}{#2}{#3}%
+  \fi
+}
+\newcommand{\VC@drawCalendarDate}[3]{%
+  \VC@yfor{#2}%
   \VC@calendarGroup{#2}{%
     \pgfmathsetmacro{\VC@labely}{\VC@y+(#1)}%
     \draw[\VC@calcolor,line width=0.45pt]
@@ -568,6 +736,14 @@
 % Draw a line from the central timeline to a specific period column.
 % Earlier period bands can cover this line; it never cuts across their text.
 \newcommand{\ChronoPeriodLineMC}[2]{%
+  \VC@yfor{#2}%
+  \ifVC@collecting
+    \VC@enqueue{\noexpand\VC@drawPeriodLine{#1}{#2}}%
+  \else
+    \VC@drawPeriodLine{#1}{#2}%
+  \fi
+}
+\newcommand{\VC@drawPeriodLine}[2]{%
   \begingroup
   \VC@columncoords{#1}%
   \VC@yfor{#2}%
@@ -596,38 +772,60 @@
   \endgroup
 }
 
-% Hatched period in column #2, starting/ending at years #3 and #4.
+% An unspecified period colour is picked from a readable random palette.
+% The PGF random seed may be set with \pgfmathsetseed for reproducibility.
+\newcommand{\VC@choosePeriodColor}[1]{%
+  \if\relax\detokenize{#1}\relax
+    \pgfmathrandominteger{\VC@colorindex}{1}{8}%
+    \edef\VC@periodcolor{\ifcase\VC@colorindex\or teal\or violet\or orange\or blue\or purple\or magenta\or cyan\or olive\fi}%
+  \else
+    \def\VC@periodcolor{#1}%
+  \fi
+}
+% Hatched period: [label options]{column}{start}{end}[colour]{label}.
 % Bounds may be given in either order; bands are clipped to the visible span.
 % An empty label draws a band without text.
-\newcommand{\ChronoPeriodIn}[6][]{%
+\NewDocumentCommand{\ChronoPeriodIn}{ O{} m m m O{} m }{%
   \begingroup
   \VC@columncoords{#2}%
-  \pgfmathsetmacro{\VC@periodfrom}{max(min((#3),(#4)),\VC@first)}%
-  \pgfmathsetmacro{\VC@periodto}{min(max((#3),(#4)),\VC@last)}%
+  \VC@periodBounds{#3}{#4}%
   \ifdim\VC@periodto pt>\VC@periodfrom pt\relax
+    \VC@choosePeriodColor{#5}%
     \ifVC@periodlines
       \VC@internalboundary{#2}{#3}%
       \VC@internalboundary{#2}{#4}%
     \fi
-    \VC@yfor{\VC@periodfrom}\let\VC@ya\VC@y
-    \VC@yfor{\VC@periodto}\let\VC@yb\VC@y
-    \pgfmathsetmacro{\VC@ymid}{(\VC@ya+\VC@yb)/2}%
-    \fill[#5!9] (\VC@bandleft,\VC@ya) rectangle (\VC@bandright,\VC@yb);
-    \draw[pattern=north east lines,pattern color=#5!35,draw=none]
-      (\VC@bandleft,\VC@ya) rectangle (\VC@bandright,\VC@yb);
-    \draw[#5!75,line width=0.5pt]
-      (\VC@bandleft,\VC@ya) rectangle (\VC@bandright,\VC@yb);
-    \if\relax\detokenize{#6}\relax\else
-      \node[rotate=90,align=center,inner sep=3pt,fill=#5!9,
-        text=#5!65!black,font=\small\bfseries,#1]
-        at (\VC@bandcenter,\VC@ymid) {#6};
+    \VC@yfor{\VC@periodfrom}%
+    \VC@yfor{\VC@periodto}%
+    \ifVC@collecting
+      \VC@enqueue{\noexpand\VC@drawPeriod{#1}{#2}{\VC@periodfrom}{\VC@periodto}{\VC@periodcolor}{#6}}%
+    \else
+      \VC@drawPeriod{#1}{#2}{\VC@periodfrom}{\VC@periodto}{\VC@periodcolor}{#6}%
     \fi
   \fi
   \endgroup
 }
+\newcommand{\VC@drawPeriod}[6]{%
+  \begingroup
+  \VC@columncoords{#2}%
+  \VC@yfor{#3}\let\VC@ya\VC@y
+  \VC@yfor{#4}\let\VC@yb\VC@y
+  \pgfmathsetmacro{\VC@ymid}{(\VC@ya+\VC@yb)/2}%
+  \fill[#5!9] (\VC@bandleft,\VC@ya) rectangle (\VC@bandright,\VC@yb);
+  \draw[pattern=north east lines,pattern color=#5!35,draw=none]
+    (\VC@bandleft,\VC@ya) rectangle (\VC@bandright,\VC@yb);
+  \draw[#5!75,line width=0.5pt]
+    (\VC@bandleft,\VC@ya) rectangle (\VC@bandright,\VC@yb);
+  \if\relax\detokenize{#6}\relax\else
+    \node[rotate=90,align=center,inner sep=3pt,fill=#5!9,
+      text=#5!65!black,font=\small\bfseries,#1]
+      at (\VC@bandcenter,\VC@ymid) {#6};
+  \fi
+  \endgroup
+}
 % Single-column command: draw a period in the first column.
-\newcommand{\ChronoPeriod}[5][]{%
-  \ChronoPeriodIn[#1]{1}{#2}{#3}{#4}{#5}%
+\NewDocumentCommand{\ChronoPeriod}{ O{} m m O{} m }{%
+  \ChronoPeriodIn[#1]{1}{#2}{#3}[#4]{#5}%
 }
 
 % Recurring events: [optional end date]{start date}{positive interval}{text}.

@@ -19,10 +19,10 @@
 \vspace{4mm}
 \begin{verticalchronology}[
   % 32 cm at factor 1; the 5x zoom makes the axis about 67.62 cm.
-  height=32, event width=10.6, period columns=4,
-  period width=1.65, period gap=0.15,
+  height=32cm, event width=10.6cm, period columns=4,
+  period width=1.65cm, period gap=0.15cm,
   date format=\ChronoHistoricalYear,
-  calendar distance=3.1, calendar color=teal!65!black,
+  calendar distance=3.1cm, calendar color=teal!65!black,
   left calendar=true,
   calendar label={Hijri\\(signed AH)},
   calendar event markers=true,
@@ -43,27 +43,27 @@
   \ChronoPeriodHeading{3}{China}
   \ChronoPeriodHeading{4}{West Asia}
 
-  \ChronoPeriodIn[rotate=-90,font=\scriptsize\bfseries]{1}{\BCE{7000}}{\BCE{4500}}{orange}{Neolithic}
-  \ChronoPeriodIn[rotate=-90,font=\scriptsize\bfseries,inner sep=1pt]{1}{\BCE{4500}}{\BCE{3100}}{orange!75!red}{Pre-dyn.}
-  \ChronoPeriodIn{1}{\BCE{3100}}{\BCE{30}}{violet}{Pharaonic Egypt}
+  \ChronoPeriodIn[rotate=-90,font=\scriptsize\bfseries]{1}{\BCE{7000}}{\BCE{4500}}[orange]{Neolithic}
+  \ChronoPeriodIn[rotate=-90,font=\scriptsize\bfseries,inner sep=1pt]{1}{\BCE{4500}}{\BCE{3100}}[orange!75!red]{Pre-dyn.}
+  \ChronoPeriodIn{1}{\BCE{3100}}{\BCE{30}}[violet]{Pharaonic Egypt}
 
-  \ChronoPeriodIn{2}{\BCE{1500}}{\BCE{500}}{teal}{Vedic period}
-  \ChronoPeriodIn{2}{\BCE{500}}{500}{teal!60!blue}{Classical age}
-  \ChronoPeriodIn[rotate=-90,font=\scriptsize\bfseries,inner sep=2pt]{2}{1206}{1526}{teal!60!black}{Delhi}
+  \ChronoPeriodIn{2}{\BCE{1500}}{\BCE{500}}[teal]{Vedic period}
+  \ChronoPeriodIn{2}{\BCE{500}}{500}[teal!60!blue]{Classical age}
+  \ChronoPeriodIn[rotate=-90,font=\scriptsize\bfseries,inner sep=2pt]{2}{1206}{1526}[teal!60!black]{Delhi}
 
-  \ChronoPeriodIn{3}{\BCE{1600}}{\BCE{1046}}{orange}{Shang}
-  \ChronoPeriodIn{3}{\BCE{1046}}{\BCE{256}}{orange!75!red}{Zhou}
-  \ChronoPeriodIn[rotate=-90]{3}{\BCE{206}}{220}{orange!65!brown}{Han}
-  \ChronoPeriodIn[rotate=-90,font=\scriptsize\bfseries,inner sep=1pt]{3}{220}{589}{brown}{Six Dyn.}
-  \ChronoPeriodIn[rotate=-90]{3}{618}{907}{orange!80!red}{Tang}
-  \ChronoPeriodIn[rotate=-90]{3}{960}{1279}{orange}{Song}
-  \ChronoPeriodIn[rotate=-90,font=\tiny\bfseries,inner sep=0pt]{3}{1279}{1368}{brown}{Yuan}
-  \ChronoPeriodIn{3}{1368}{1644}{red!70!brown}{Ming}
+  \ChronoPeriodIn{3}{\BCE{1600}}{\BCE{1046}}[orange]{Shang}
+  \ChronoPeriodIn{3}{\BCE{1046}}{\BCE{256}}[orange!75!red]{Zhou}
+  \ChronoPeriodIn[rotate=-90]{3}{\BCE{206}}{220}[orange!65!brown]{Han}
+  \ChronoPeriodIn[rotate=-90,font=\scriptsize\bfseries,inner sep=1pt]{3}{220}{589}[brown]{Six Dyn.}
+  \ChronoPeriodIn[rotate=-90]{3}{618}{907}[orange!80!red]{Tang}
+  \ChronoPeriodIn[rotate=-90]{3}{960}{1279}[orange]{Song}
+  \ChronoPeriodIn[rotate=-90,font=\tiny\bfseries,inner sep=0pt]{3}{1279}{1368}[brown]{Yuan}
+  \ChronoPeriodIn{3}{1368}{1644}[red!70!brown]{Ming}
 
-  \ChronoPeriodIn[rotate=-90,font=\scriptsize\bfseries,inner sep=1pt]{4}{224}{636}{violet}{Sasanian}
-  \ChronoPeriodIn[rotate=-90,font=\tiny\bfseries,inner sep=0pt]{4}{661}{750}{violet!60!blue}{Um.}
-  \ChronoPeriodIn{4}{750}{1258}{purple}{Abbasid}
-  \ChronoPeriodIn{4}{1299}{1923}{violet!70!black}{Ottoman}
+  \ChronoPeriodIn[rotate=-90,font=\scriptsize\bfseries,inner sep=1pt]{4}{224}{636}[violet]{Sasanian}
+  \ChronoPeriodIn[rotate=-90,font=\tiny\bfseries,inner sep=0pt]{4}{661}{750}[violet!60!blue]{Um.}
+  \ChronoPeriodIn{4}{750}{1258}[purple]{Abbasid}
+  \ChronoPeriodIn{4}{1299}{1923}[violet!70!black]{Ottoman}
 
   \ChronoPeriodLine{\BCE{4500}}
   \ChronoPeriodLineMC{3}{\BCE{1046}}
@@ -74,24 +74,26 @@
   % Early agriculture and development of writing.
   \ChronoEvent{\BCE{10000}}{Early agriculture develops in Southwest Asia}
   \ChronoEvent{\BCE{9000}}{Jericho grows into a settled community}
-  \ChronoEvent[-0.09]{\BCE{7500}}{Wheat cultivation in the Middle East}
-  \ChronoEvent[0.09]{\BCE{7000}}{Rice cultivation in China; maize cultivation in the Americas}
-  \ChronoEvent[-0.26]{\BCE{3300}}{Proto-cuneiform in Mesopotamia}
-  \ChronoEvent[0.26]{\BCE{3200}}{Early Egyptian hieroglyphs}
+  \ChronoEvent[-0.09cm]{\BCE{7500}}{Wheat cultivation in the Middle East}
+  % Same date: two events are centered together beside one brace and tick.
+  \ChronoEvent{\BCE{7000}}{Rice cultivation in China}
+  \ChronoEvent{\BCE{7000}}{Maize cultivation in the Americas}
+  \ChronoEvent[-0.26cm]{\BCE{3300}}{Proto-cuneiform in Mesopotamia}
+  \ChronoEvent[0.26cm]{\BCE{3200}}{Early Egyptian hieroglyphs}
 
   % Religious and cultural milestones.
-  \ChronoEvent[0.10]{\BCE{1500}}{Early Vedic traditions (roots of Hinduism)}
+  \ChronoEvent[0.10cm]{\BCE{1500}}{Early Vedic traditions (roots of Hinduism)}
   \ChronoEvent{\BCE{1200}}{Chinese writing attested on Shang oracle bones}
-  \ChronoEvent[-0.30]{\BCE{600}}{Early Zapotec writing in Mesoamerica}
-  \ChronoEvent[-0.08]{\BCE{516}}{Second Temple completed in Jerusalem (Judaism)}
-  \ChronoEvent[0.39]{\BCE{500}}{Early Buddhism and Jainism (Buddha and Mahavira)}
+  \ChronoEvent[-0.30cm]{\BCE{600}}{Early Zapotec writing in Mesoamerica}
+  \ChronoEvent[-0.08cm]{\BCE{516}}{Second Temple completed in Jerusalem (Judaism)}
+  \ChronoEvent[0.39cm]{\BCE{500}}{Early Buddhism and Jainism (Buddha and Mahavira)}
   \ChronoEvent{\BCE{221}}{Qin unification of China}
   \ChronoEvent{30}{Early Christianity: teachings of Jesus and first communities}
-  \ChronoEvent[-0.24]{610}{Islam: first revelations in Islamic tradition}
-  \ChronoEvent[0.24]{622}{Hijra: beginning of the Islamic calendar era}
+  \ChronoEvent[-0.24cm]{610}{Islam: first revelations in Islamic tradition}
+  \ChronoEvent[0.24cm]{622}{Hijra: beginning of the Islamic calendar era}
   \ChronoEvent{1066}{Halley's Comet observed, as depicted in the Bayeux Tapestry}
-  \ChronoEvent[-0.35]{1455}{Gutenberg Bible printed in Europe (movable metal type)}
-  \ChronoEvent[0.15]{1500}{Sikhism emerges in the Punjab, associated with Guru Nanak}
+  \ChronoEvent[-0.35cm]{1455}{Gutenberg Bible printed in Europe (movable metal type)}
+  \ChronoEvent[0.15cm]{1500}{Sikhism emerges in the Punjab, associated with Guru Nanak}
 
   % Halley's 76-year cycle is a mathematical approximation, not an
   % ephemeris: actual orbital periods vary, including the 1835 return.
