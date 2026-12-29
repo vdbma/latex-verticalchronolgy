@@ -1,5 +1,5 @@
 \NeedsTeXFormat{LaTeX2e}
-\ProvidesPackage{verticalchronology}[2026/12/29 v2.6 Vertical historical timelines]
+\ProvidesPackage{verticalchronology}[2026/12/29 v2.7 Vertical historical timelines]
 \RequirePackage{tikz}
 \usetikzlibrary{patterns,backgrounds,decorations.pathreplacing}
 \newif\ifVC@calendar
@@ -120,7 +120,7 @@
   \pgfmathsetmacro{\VC@bandright}{\VC@bandleft+\VC@periodwidth}%
   \pgfmathsetmacro{\VC@bandcenter}{(\VC@bandleft+\VC@bandright)/2}%
 }
-% A period can cover a single column or an inclusive adjacent range.
+% A period can cover a single column, an inclusive adjacent range, or all columns.
 % The range's rectangle includes the intervening column gaps.
 \newif\ifVC@validperiodcolumns
 \ExplSyntaxOn
@@ -131,6 +131,10 @@
     \VC@validperiodcolumnstrue
     \tl_set:Nx \l__vc_period_columns_tl {#1}
     \tl_trim_spaces:N \l__vc_period_columns_tl
+    % Resolve all against the column count of this environment, then
+    % reuse the range parser, validation and drawing code.
+    \tl_if_eq:NnT \l__vc_period_columns_tl {all}
+      {\tl_set:Nx \l__vc_period_columns_tl {1-\VC@periodcolumns}}
     \tl_if_blank:VTF \l__vc_period_columns_tl
       {
         \def\VC@periodfirstcol{1}
@@ -154,7 +158,7 @@
               {
                 \VC@validperiodcolumnsfalse
                 \PackageError{verticalchronology}{Invalid~period~column~specification}
-                  {Use~a~positive~column~number~or~an~ascending~range,~e.g.~2~or~1-3.}
+                  {Use~a~positive~column~number,~an~ascending~range~(e.g.~1-3),~or~all.}
               }
           }
       }
@@ -843,7 +847,7 @@
     \def\VC@periodcolor{#1}%
   \fi
 }
-% Hatched period: [column or range][label options]{start}{end}[colour]{label}.
+% Hatched period: [column, range or all][label options]{start}{end}[colour]{label}.
 % The column defaults to 1. An empty first optional argument also selects 1.
 % Bounds may be given in either order; bands are clipped to the visible span.
 % An empty label draws a band without text.

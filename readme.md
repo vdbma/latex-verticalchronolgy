@@ -1,4 +1,4 @@
-# verticalchronology v2.6
+# verticalchronology v2.7
 
 Vertical timelines with TikZ, events, recurring events, parallel period bands,
 an optional secondary calendar, and either a time-proportional or ordered layout.
@@ -36,7 +36,7 @@ bottom; the latest is at the top. Years can be negative, zero or positive.
 ]{\ChronoBCE{1000}}{2025}
   \ChronoPeriodHeading{1}{Period A}
   \ChronoPeriodHeading{2}{Period B}
-  \ChronoPeriod[1-2]{\ChronoBCE{1000}}{0}{Shared early period}
+  \ChronoPeriod[all]{\ChronoBCE{1000}}{0}{Shared early period}
   \ChronoPeriod{0}{622}{Automatic colour}
   \ChronoPeriod{622}{2025}[teal]{Explicit colour}
   \ChronoPeriod[2]{0}{1500}{Another random colour}
@@ -72,7 +72,7 @@ items still appear in chronological order.
 | `\ChronoLeft[offset]{year}{text}` | `\ChronoLeft[0.2cm]{500}{Annotation}` — label on the left of the main axis. |
 | `\ChronoCalendarTick{year}` | `\ChronoCalendarTick{1000}` — explicit tick on the alternate axis. |
 | `\ChronoCalendarDate[offset]{main year}{label}` | `\ChronoCalendarDate[-2mm]{622}{1 AH}` — alternate-calendar label at the corresponding main-axis year. |
-| `\ChronoPeriod[column or range][style]{start}{end}[colour]{text}` | `\ChronoPeriod{-400}{0}{Random}` (column 1) or `\ChronoPeriod[2][rotate=-90]{0}{622}[orange!70!red]{Era}` (column 2), or `\ChronoPeriod[1-2]{0}{622}{Shared era}` (columns 1–2). |
+| `\ChronoPeriod[column, range or all][style]{start}{end}[colour]{text}` | `\ChronoPeriod{-400}{0}{Random}` (column 1) or `\ChronoPeriod[2][rotate=-90]{0}{622}[orange!70!red]{Era}` (column 2), or `\ChronoPeriod[1-2]{0}{622}{Shared era}` (columns 1–2), or `\ChronoPeriod[all]{0}{622}{Shared era}` (all configured columns). |
 | `\ChronoPeriodHeading[style]{column}{text}` | `\ChronoPeriodHeading{2}{Dynasty}` — column heading; column numbers start at 1. |
 | `\ChronoPeriodLine{year}` | `\ChronoPeriodLine{622}` — horizontal boundary from the main axis to column 1. |
 | `\ChronoPeriodLineMC{column}{year}` | `\ChronoPeriodLineMC{2}{622}` — horizontal boundary to the specified column. |
@@ -91,12 +91,15 @@ items still appear in chronological order.
 \ChronoPeriod[][font=\scriptsize]{0}{622}{Era}    % column 1 + style
 \ChronoPeriod[1-2]{-400}{0}[teal]{Shared era}      % columns 1–2
 \ChronoPeriod[1-5][rotate=-90]{0}{622}{Large era}   % columns 1–5
+\ChronoPeriod[all]{0}{622}[teal]{Shared era}       % all columns
 ```
 
 The optional column is first (default 1), then the optional TikZ label
 style, followed by the two dates, optional colour and required label.
 Use an inclusive ascending range such as `1-2` or `1-5` to draw one
 continuous band over adjacent columns, including the intervening gaps.
+Use `[all]` to span every configured period column, regardless of the value
+of `period columns` (including a single column).
 The label is centered across the full width; automatic boundary lines end
 at its left edge. Set `period columns` at least as large as the last column
 (e.g. `period columns=5` for `[1-5]`). Avoid overlapping period bands in the
