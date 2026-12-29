@@ -1,4 +1,4 @@
-# verticalchronology v2.7
+# verticalchronology v0.1.0
 
 Vertical timelines with TikZ, events, recurring events, parallel period bands,
 an optional secondary calendar, and either a time-proportional or ordered layout.
