@@ -1,5 +1,5 @@
 \NeedsTeXFormat{LaTeX2e}
-\ProvidesPackage{verticalchronology}[2026/12/29 v2.3 Vertical historical timelines]
+\ProvidesPackage{verticalchronology}[2026/12/29 v2.6 Vertical historical timelines]
 \RequirePackage{tikz}
 \usetikzlibrary{patterns,backgrounds,decorations.pathreplacing}
 \newif\ifVC@calendar
@@ -120,11 +120,71 @@
   \pgfmathsetmacro{\VC@bandright}{\VC@bandleft+\VC@periodwidth}%
   \pgfmathsetmacro{\VC@bandcenter}{(\VC@bandleft+\VC@bandright)/2}%
 }
+% A period can cover a single column or an inclusive adjacent range.
+% The range's rectangle includes the intervening column gaps.
+\newif\ifVC@validperiodcolumns
+\ExplSyntaxOn
+\tl_new:N \l__vc_period_columns_tl
+\seq_new:N \l__vc_period_columns_seq
+\cs_new_protected:Npn \VC@parsePeriodColumns #1
+  {
+    \VC@validperiodcolumnstrue
+    \tl_set:Nx \l__vc_period_columns_tl {#1}
+    \tl_trim_spaces:N \l__vc_period_columns_tl
+    \tl_if_blank:VTF \l__vc_period_columns_tl
+      {
+        \def\VC@periodfirstcol{1}
+        \def\VC@periodlastcol{1}
+      }
+      {
+        \exp_args:NnV \regex_extract_once:nnNTF
+          {\A(\d+)\s*-\s*(\d+)\Z}
+          \l__vc_period_columns_tl \l__vc_period_columns_seq
+          {
+            \edef\VC@periodfirstcol{\seq_item:Nn \l__vc_period_columns_seq {2}}
+            \edef\VC@periodlastcol{\seq_item:Nn \l__vc_period_columns_seq {3}}
+          }
+          {
+            \exp_args:NnV \regex_match:nnTF
+              {\A\d+\Z} \l__vc_period_columns_tl
+              {
+                \edef\VC@periodfirstcol{\l__vc_period_columns_tl}
+                \let\VC@periodlastcol\VC@periodfirstcol
+              }
+              {
+                \VC@validperiodcolumnsfalse
+                \PackageError{verticalchronology}{Invalid~period~column~specification}
+                  {Use~a~positive~column~number~or~an~ascending~range,~e.g.~2~or~1-3.}
+              }
+          }
+      }
+    \ifVC@validperiodcolumns
+      \int_compare:nTF
+        {1 <= \VC@periodfirstcol <= \VC@periodlastcol <= \VC@periodcolumns}
+        { }
+        {
+          \VC@validperiodcolumnsfalse
+          \PackageError{verticalchronology}
+            {Period~column~range~\VC@periodfirstcol-\VC@periodlastcol\space is~invalid}
+            {Use~ascending~columns~within~1~to~period~columns~(\VC@periodcolumns).}
+        }
+    \fi
+  }
+\ExplSyntaxOff
+\newcommand{\VC@periodcoords}[2]{%
+  \VC@columncoords{#1}%
+  \ifnum#1<#2\relax
+    \let\VC@firstbandleft\VC@bandleft
+    \VC@columncoords{#2}%
+    \let\VC@bandleft\VC@firstbandleft
+    \pgfmathsetmacro{\VC@bandcenter}{(\VC@bandleft+\VC@bandright)/2}%
+  \fi
+}
 % Public scale declarations at the start of each timeline, before
 % any dated content is positioned.
 % Unspecified sections have factor 1. Factors are relative, not cm/year.
-% The configured height is the unscaled chart height (factor 1).
-% Zoomed intervals add to, or subtract from, the physical chart height.
+% The configured height is the final physical axis height.
+% Normalize the weighted intervals so zooming redistributes that space.
 % Each timeline automatically starts with an empty set of scales.
 \ExplSyntaxOn
 \seq_new:N \l__vc_scales_seq
@@ -139,7 +199,7 @@
 \bool_new:N \g__vc_scale_locked_bool
 \fp_new:N \l__vc_map_from_fp
 \fp_new:N \l__vc_distance_fp
-\fp_new:N \l__vc_span_fp
+\fp_new:N \l__vc_weighted_span_fp
 \fp_new:N \l__vc_boundary_fp
 \fp_new:N \l__vc_factor_left_fp
 \fp_new:N \l__vc_factor_right_fp
@@ -235,10 +295,11 @@
   }
 \cs_new_protected:Npn \VC@prepareScales
   {
+    % The sum of weighted interval durations is the normalization
+    % denominator: all scales share one fixed physical axis height.
     \__vc_distance:n {\VC@first}
-    \fp_set:Nn \l__vc_span_fp {\VC@last - \VC@first}
-    \edef\VC@actualheight
-      {\fp_eval:n{\VC@height * \l__vc_distance_fp / \l__vc_span_fp}}
+    \fp_set_eq:NN \l__vc_weighted_span_fp \l__vc_distance_fp
+    \edef\VC@actualheight{\VC@height}
   }
 \cs_new_protected:Npn \VC@startScales
   {
@@ -336,7 +397,7 @@
       \fi
     \else
       \__vc_distance:n {#1}
-      \edef\VC@y{\fp_eval:n{-\VC@height * \l__vc_distance_fp / \l__vc_span_fp}}
+      \edef\VC@y{\fp_eval:n{-\VC@height * \l__vc_distance_fp / \l__vc_weighted_span_fp}}
     \fi
   }
 
@@ -571,8 +632,8 @@
 }{%
   % Resolve ranks before drawing dates, periods or event groups.
   \VC@finishOrdered
-  % Setup declarations inside the picture may have changed its length.
-  % Recompute the final extent and draw the axes behind dated content.
+  % Resolve the final normalization and draw the fixed-height axes
+  % behind the positioned dates, regardless of scale declarations.
   \VC@prepareScales
   \begin{scope}[on background layer]
   \draw[\VC@axiscolor,line width=0.6pt] (0,0) -- (0,-\VC@actualheight);
@@ -782,52 +843,51 @@
     \def\VC@periodcolor{#1}%
   \fi
 }
-% Hatched period: [label options]{column}{start}{end}[colour]{label}.
+% Hatched period: [column or range][label options]{start}{end}[colour]{label}.
+% The column defaults to 1. An empty first optional argument also selects 1.
 % Bounds may be given in either order; bands are clipped to the visible span.
 % An empty label draws a band without text.
-\NewDocumentCommand{\ChronoPeriodIn}{ O{} m m m O{} m }{%
+\NewDocumentCommand{\ChronoPeriod}{ O{1} O{} m m O{} m }{%
   \begingroup
-  \VC@columncoords{#2}%
-  \VC@periodBounds{#3}{#4}%
-  \ifdim\VC@periodto pt>\VC@periodfrom pt\relax
-    \VC@choosePeriodColor{#5}%
-    \ifVC@periodlines
-      \VC@internalboundary{#2}{#3}%
-      \VC@internalboundary{#2}{#4}%
-    \fi
-    \VC@yfor{\VC@periodfrom}%
-    \VC@yfor{\VC@periodto}%
-    \ifVC@collecting
-      \VC@enqueue{\noexpand\VC@drawPeriod{#1}{#2}{\VC@periodfrom}{\VC@periodto}{\VC@periodcolor}{#6}}%
-    \else
-      \VC@drawPeriod{#1}{#2}{\VC@periodfrom}{\VC@periodto}{\VC@periodcolor}{#6}%
+  \VC@parsePeriodColumns{#1}%
+  \ifVC@validperiodcolumns
+    \VC@periodBounds{#3}{#4}%
+    \ifdim\VC@periodto pt>\VC@periodfrom pt\relax
+      \VC@choosePeriodColor{#5}%
+      \ifVC@periodlines
+        % Boundary lines stop at the left edge of the complete period.
+        \VC@internalboundary{\VC@periodfirstcol}{#3}%
+        \VC@internalboundary{\VC@periodfirstcol}{#4}%
+      \fi
+      \VC@yfor{\VC@periodfrom}%
+      \VC@yfor{\VC@periodto}%
+      \ifVC@collecting
+        \VC@enqueue{\noexpand\VC@drawPeriod{#2}{\VC@periodfirstcol}{\VC@periodlastcol}{\VC@periodfrom}{\VC@periodto}{\VC@periodcolor}{#6}}%
+      \else
+        \VC@drawPeriod{#2}{\VC@periodfirstcol}{\VC@periodlastcol}{\VC@periodfrom}{\VC@periodto}{\VC@periodcolor}{#6}%
+      \fi
     \fi
   \fi
   \endgroup
 }
-\newcommand{\VC@drawPeriod}[6]{%
+\newcommand{\VC@drawPeriod}[7]{%
   \begingroup
-  \VC@columncoords{#2}%
-  \VC@yfor{#3}\let\VC@ya\VC@y
-  \VC@yfor{#4}\let\VC@yb\VC@y
+  \VC@periodcoords{#2}{#3}%
+  \VC@yfor{#4}\let\VC@ya\VC@y
+  \VC@yfor{#5}\let\VC@yb\VC@y
   \pgfmathsetmacro{\VC@ymid}{(\VC@ya+\VC@yb)/2}%
-  \fill[#5!9] (\VC@bandleft,\VC@ya) rectangle (\VC@bandright,\VC@yb);
-  \draw[pattern=north east lines,pattern color=#5!35,draw=none]
+  \fill[#6!9] (\VC@bandleft,\VC@ya) rectangle (\VC@bandright,\VC@yb);
+  \draw[pattern=north east lines,pattern color=#6!35,draw=none]
     (\VC@bandleft,\VC@ya) rectangle (\VC@bandright,\VC@yb);
-  \draw[#5!75,line width=0.5pt]
+  \draw[#6!75,line width=0.5pt]
     (\VC@bandleft,\VC@ya) rectangle (\VC@bandright,\VC@yb);
-  \if\relax\detokenize{#6}\relax\else
-    \node[rotate=90,align=center,inner sep=3pt,fill=#5!9,
-      text=#5!65!black,font=\small\bfseries,#1]
-      at (\VC@bandcenter,\VC@ymid) {#6};
+  \if\relax\detokenize{#7}\relax\else
+    \node[rotate=90,align=center,inner sep=3pt,fill=#6!9,
+      text=#6!65!black,font=\small\bfseries,#1]
+      at (\VC@bandcenter,\VC@ymid) {#7};
   \fi
   \endgroup
 }
-% Single-column command: draw a period in the first column.
-\NewDocumentCommand{\ChronoPeriod}{ O{} m m O{} m }{%
-  \ChronoPeriodIn[#1]{1}{#2}{#3}[#4]{#5}%
-}
-
 % Recurring events: [optional end date]{start date}{positive interval}{text}.
 % Each occurrence uses the normal event renderer. The range is inclusive
 % and clipped to the current timeline. Use an index rather than repeated

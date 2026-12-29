@@ -1,4 +1,4 @@
-# verticalchronology v2.3
+# verticalchronology v2.6
 
 Vertical timelines with TikZ, events, recurring events, parallel period bands,
 an optional secondary calendar, and either a time-proportional or ordered layout.
@@ -36,10 +36,11 @@ bottom; the latest is at the top. Years can be negative, zero or positive.
 ]{\ChronoBCE{1000}}{2025}
   \ChronoPeriodHeading{1}{Period A}
   \ChronoPeriodHeading{2}{Period B}
-  \ChronoPeriod{\ChronoBCE{1000}}{622}{Automatic colour}
+  \ChronoPeriod[1-2]{\ChronoBCE{1000}}{0}{Shared early period}
+  \ChronoPeriod{0}{622}{Automatic colour}
   \ChronoPeriod{622}{2025}[teal]{Explicit colour}
-  \ChronoPeriodIn{2}{0}{1500}{Another random colour}
-  \ChronoPeriodIn[rotate=-90]{2}{1500}{2025}[violet]{Later}
+  \ChronoPeriod[2]{0}{1500}{Another random colour}
+  \ChronoPeriod[2][rotate=-90]{1500}{2025}[violet]{Later}
 
   \ChronoEvent{1455}{Gutenberg Bible printed}
   \ChronoEvent{622}{Hijra}
@@ -71,8 +72,7 @@ items still appear in chronological order.
 | `\ChronoLeft[offset]{year}{text}` | `\ChronoLeft[0.2cm]{500}{Annotation}` — label on the left of the main axis. |
 | `\ChronoCalendarTick{year}` | `\ChronoCalendarTick{1000}` — explicit tick on the alternate axis. |
 | `\ChronoCalendarDate[offset]{main year}{label}` | `\ChronoCalendarDate[-2mm]{622}{1 AH}` — alternate-calendar label at the corresponding main-axis year. |
-| `\ChronoPeriod[style]{start}{end}[colour]{text}` | `\ChronoPeriod{-400}{0}{Random}` or `\ChronoPeriod{-400}{0}[blue]{Explicit}` — period in column 1. |
-| `\ChronoPeriodIn[style]{column}{start}{end}[colour]{text}` | `\ChronoPeriodIn[rotate=-90]{2}{0}{622}[orange!70!red]{Era}` — period in a selected column. |
+| `\ChronoPeriod[column or range][style]{start}{end}[colour]{text}` | `\ChronoPeriod{-400}{0}{Random}` (column 1) or `\ChronoPeriod[2][rotate=-90]{0}{622}[orange!70!red]{Era}` (column 2), or `\ChronoPeriod[1-2]{0}{622}{Shared era}` (columns 1–2). |
 | `\ChronoPeriodHeading[style]{column}{text}` | `\ChronoPeriodHeading{2}{Dynasty}` — column heading; column numbers start at 1. |
 | `\ChronoPeriodLine{year}` | `\ChronoPeriodLine{622}` — horizontal boundary from the main axis to column 1. |
 | `\ChronoPeriodLineMC{column}{year}` | `\ChronoPeriodLineMC{2}{622}` — horizontal boundary to the specified column. |
@@ -81,19 +81,45 @@ items still appear in chronological order.
 | `\ChronoHistoricalYear{year}` | `\ChronoHistoricalYear{-3299}` — displays 3300 BCE; use as `date format=\ChronoHistoricalYear`. |
 | `\ChronoHijriYear{year}` | `\ChronoHijriYear{622}` — arithmetic Hijri year at 31 December of the input Gregorian year; supports negative years, no year zero. |
 
-Optional square brackets may be omitted. For the period commands, the first
-optional argument is the existing TikZ node style, and the second (after the
-dates) is the colour. This **replaces** the old mandatory colour argument:
-change `\ChronoPeriod{0}{622}{blue}{Era}` to
-`\ChronoPeriod{0}{622}[blue]{Era}`. Omit the colour or use `[]` for a random
-choice from a palette. Explicit colours accept ordinary xcolor expressions.
-An empty period label `{}` draws only the band.
+### Period syntax
+
+```latex
+\ChronoPeriod{-400}{0}{Random colour}             % column 1
+\ChronoPeriod{-400}{0}[blue]{Blue period}         % column 1
+\ChronoPeriod[2]{0}{622}{Random colour}            % column 2
+\ChronoPeriod[2][rotate=-90]{0}{622}[orange]{Era} % column 2 + style
+\ChronoPeriod[][font=\scriptsize]{0}{622}{Era}    % column 1 + style
+\ChronoPeriod[1-2]{-400}{0}[teal]{Shared era}      % columns 1–2
+\ChronoPeriod[1-5][rotate=-90]{0}{622}{Large era}   % columns 1–5
+```
+
+The optional column is first (default 1), then the optional TikZ label
+style, followed by the two dates, optional colour and required label.
+Use an inclusive ascending range such as `1-2` or `1-5` to draw one
+continuous band over adjacent columns, including the intervening gaps.
+The label is centered across the full width; automatic boundary lines end
+at its left edge. Set `period columns` at least as large as the last column
+(e.g. `period columns=5` for `[1-5]`). Avoid overlapping period bands in the
+same column and date interval when you want them all to remain visible.
+Omit the colour or use `[]` after the dates for a random choice from a palette.
+Explicit colours accept ordinary xcolor expressions. An empty period label
+`{}` draws only the band.
+
+**Migration from v2.4:** the separate period-in-column command is removed.
+Replace `\ChronoPeriodIn[style]{2}{start}{end}[colour]{text}` with
+`\ChronoPeriod[2][style]{start}{end}[colour]{text}`. If you previously used
+`\ChronoPeriod[style]{start}{end}`, use `\ChronoPeriod[1][style]{start}{end}`
+(or an empty first bracket) instead. The heading and boundary-line commands
+are unchanged.
 
 ## Layout modes
 
-- **Scaled (default)**: `ordered=false`. The unscaled axis has the specified `height`.
-  Local scale intervals adjust its physical length; each actual change is
-  marked with // on both visible axes. Intervals must not overlap. For example:
+- **Scaled (default)**: `ordered=false`. The final axis has the specified
+  `height`, including all local scale intervals. A zoomed interval takes a
+  proportional share of that fixed height: its physical length is proportional
+  to its duration multiplied by its scale factor. The unzoomed sections
+  adjust accordingly. Each actual scale change is marked with // on both
+  visible axes. Intervals must not overlap. For example:
 
   ```latex
   \begin{verticalchronology}[height=20cm,event width=10cm]{-1600}{750}
@@ -102,6 +128,10 @@ An empty period label `{}` draws only the band.
     \ChronoEvent{-400}{Zoomed-in event}
   \end{verticalchronology}
   ```
+
+  The complete axis is 20 cm high, not 20 cm plus the zoomed section.
+  Text and markers at endpoints may extend outside the axis; the picture
+  bounding box can therefore be larger than the axis itself.
 
 - **Ordered**: `ordered=true` (or simply `ordered`). The axis is exactly
   the specified `height`. Distinct dates — including the two endpoints, period endpoints,
@@ -124,7 +154,7 @@ scale factors remain unitless. The old bare-number lengths are no longer accepte
 
 | Options | Default / purpose |
 | --- | --- |
-| `height`, `event width` | `22cm`, `10cm` |
+| `height`, `event width` | `22cm` (final axis height), `10cm` |
 | `ordered` | `false`; equal spacing when true |
 | `period columns`, `period width`, `period gap` | `1`, `1.6cm`, `1.5mm` |
 | `date format` | Numeric labels; e.g. `date format=\ChronoHistoricalYear` |
